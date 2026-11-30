@@ -969,7 +969,6 @@ apply_hestia_patches() {
     patch_restic_web_download_ui || true
     patch_restic_read_and_delete || true
     patch_restic_staging_perms || true
-    patch_restic_bulk_cron_restore || true
     patch_restic_backup_exclusions || true
     return 0
 }
@@ -1414,48 +1413,6 @@ CFG_EOF
         if [ "$fixed_logs" -gt 0 ]; then
             _log "[$(date)] : Restricted $fixed_logs existing backup log file(s) in $bkp_dir to 0660"
         fi
-    fi
-    return 0
-}
-
-# Fix bulk Cron restore route to pass the required 'yes' argument (PR #5968).
-patch_restic_bulk_cron_restore() {
-    local bulk_ctrl="$HESTIA/web/bulk/restore/incremental/index.php"
-    [ -f "$bulk_ctrl" ] || return 0
-    if grep -q "hestia-restic-bulk-restore-v1" "$bulk_ctrl" 2>/dev/null || \
-       grep -q '"v-schedule-user-restore-restic " \. \$user \. " " \. \$snapshot \. " " \. "cron" \. " " \. "\x27yes\x27"' "$bulk_ctrl" 2>/dev/null; then
-        return 0
-    fi
-    if ! grep -q '"v-schedule-user-restore-restic " \. \$user \. " " \. \$snapshot \. " " \. "cron",' "$bulk_ctrl" 2>/dev/null; then
-        return 0
-    fi
-
-    if ! grep -q "hestia-restic-bulk-restore-" "$bulk_ctrl" 2>/dev/null || [ ! -f "${bulk_ctrl}.original" ]; then
-        cp -f "$bulk_ctrl" "${bulk_ctrl}.original" 2>/dev/null || true
-    fi
-
-    local patched_bulk
-    patched_bulk=$(umask 077 && mktemp "${bulk_ctrl}.patch.XXXXXX") || return 1
-    if awk -v sq="'" '
-        /"v-schedule-user-restore-restic " \. \$user \. " " \. \$snapshot \. " " \. "cron",/ {
-            print "\t\t\t// hestia-restic-bulk-restore-v1: pass required yes argument matching standard bulk restore"
-            sub(/"cron",/, "\"cron\" . \" \" . \"" sq "yes" sq "\",")
-            print
-            found = 1
-            next
-        }
-        { print }
-        END { if (!found) exit 1 }
-    ' "$bulk_ctrl" > "$patched_bulk" && grep -q "hestia-restic-bulk-restore-v1" "$patched_bulk"; then
-        if command -v php >/dev/null 2>&1 && ! php -l "$patched_bulk" >/dev/null 2>&1; then
-            rm -f -- "$patched_bulk"
-            return 1
-        fi
-        chmod 0644 "$patched_bulk"
-        mv -f -- "$patched_bulk" "$bulk_ctrl"
-        _log "[$(date)] : Patched web/bulk/restore/incremental/index.php (fixed bulk cron restore yes arg)"
-    else
-        rm -f -- "$patched_bulk"
     fi
     return 0
 }

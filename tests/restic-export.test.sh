@@ -125,7 +125,7 @@ echo 'PASS: invalid snapshot timestamps are rejected before output path construc
 
 HESTIA="$sand/patch-fixture"
 mkdir -p "$HESTIA/bin" "$HESTIA/conf" "$HESTIA/data/users/bob" "$HESTIA/data/queue" "$HESTIA/backup"
-mkdir -p "$HESTIA/web/templates/pages" "$HESTIA/web/list/backup/incremental" "$HESTIA/web/bulk/restore/incremental" "$HESTIA/web/templates/includes"
+mkdir -p "$HESTIA/web/templates/pages" "$HESTIA/web/list/backup/incremental" "$HESTIA/web/templates/includes"
 touch "$HESTIA/data/queue/backup.pipe"
 printf "VERSION='1.10.10'\nBACKUP='%s/backup'\n" "$HESTIA" > "$HESTIA/conf/hestia.conf"
 printf "REPO='local:fixture'\n" > "$HESTIA/conf/restic.conf"
@@ -184,17 +184,6 @@ cat > "$HESTIA/bin/v-add-backup-host-restic" <<'CLI'
 #!/bin/bash
 KEEP_YEARLY='$yearly'
 CLI
-
-cat > "$HESTIA/web/bulk/restore/incremental/index.php" <<'PHP'
-<?php
-foreach ($snapshot_list as $snapshot) {
-	exec(
-		HESTIA_CMD . "v-schedule-user-restore-restic " . $user . " " . $snapshot . " " . "cron",
-		$output,
-		$return_var
-	);
-}
-PHP
 
 cat > "$HESTIA/bin/v-delete-user-backup-restic" <<'CLI'
 #!/bin/bash
@@ -412,15 +401,6 @@ grep -q 'hestia-restic-conf-perms-v1' "$HESTIA/bin/v-add-backup-host-restic"
 grep -q 'chmod 660 "\${HESTIA:-/usr/local/hestia}/conf/restic.conf"' "$HESTIA/bin/v-add-backup-host-restic"
 [ "$(stat -c '%a' "$HESTIA/backup/bob.log")" = "660" ]
 echo 'PASS: staging dir, restic.conf, and backup log permissions hardened'
-
-# Bulk cron restore 'yes' argument fix
-patch_restic_bulk_cron_restore
-grep -q 'hestia-restic-bulk-restore-v1' "$HESTIA/web/bulk/restore/incremental/index.php"
-grep -q "'yes'" "$HESTIA/web/bulk/restore/incremental/index.php"
-if command -v php >/dev/null 2>&1; then
-    php -l "$HESTIA/web/bulk/restore/incremental/index.php" >/dev/null
-fi
-echo 'PASS: bulk incremental cron restore passes yes argument'
 
 # Backup exclusions patch & runtime argument expansion check
 patch_restic_backup_exclusions
