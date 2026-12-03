@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1200" height="680" viewBox="0 0 1200 680" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <pattern id="obsGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1" fill="#0f2a17"/>
+    </pattern>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#54ff8a"/>
+    </marker>
+    <marker id="arrowCyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#5cf6ff"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#ffd24a"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="680" fill="#040605"/>
+  <rect x="0" y="0" width="1200" height="680" fill="url(#obsGrid)"/>
+
+  <rect x="28" y="28" width="1144" height="624" rx="6" fill="#060a07" fill-opacity="0.96" stroke="#18421b" stroke-width="1.5"/>
+  <rect x="29" y="29" width="1142" height="56" rx="5" fill="#08100a"/>
+  <line x1="28" y1="85" x2="1172" y2="85" stroke="#18421b" stroke-width="1.5"/>
+
+  <path d="M 18 38 L 18 18 L 38 18" stroke="#54ff8a" stroke-width="3" fill="none"/>
+  <path d="M 1162 18 L 1182 18 L 1182 38" stroke="#54ff8a" stroke-width="3" fill="none"/>
+  <path d="M 18 642 L 18 662 L 38 662" stroke="#54ff8a" stroke-width="3" fill="none"/>
+  <path d="M 1162 662 L 1182 662 L 1182 642" stroke="#54ff8a" stroke-width="3" fill="none"/>
+
+  <rect x="50" y="40" width="540" height="34" rx="4" fill="#0b180f" stroke="#245c31" stroke-width="1.25"/>
+  <path d="M 64 51 L 71 57 L 64 63 M 73 63 L 81 63" stroke="#54ff8a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <text x="92" y="62" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="13" font-weight="bold" fill="#54ff8a" letter-spacing="1.2">HESTIACP-TOOLKIT // DEFENSE, BACKUP &amp; AUDIT LIFECYCLE</text>
+
+  <circle cx="950" cy="57" r="4" fill="#54ff8a"/>
+  <text x="1150" y="61" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="bold" fill="#95a89a" text-anchor="end" letter-spacing="1.2">AUTOMATED · IDEMPOTENT</text>
+
+  <!-- Lane 1: 6-Pillar Defense & Daily Healer -->
+  <rect x="50" y="102" width="1100" height="126" rx="5" fill="#070d09" stroke="#245c31" stroke-width="1.35"/>
+  <rect x="50" y="102" width="5" height="126" rx="2" fill="#54ff8a"/>
+  <text x="70" y="126" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="bold" fill="#54ff8a" letter-spacing="1.1">01 // 6-PILLAR DEFENSE &amp; 04:50 DAILY HEALER (v-harden-server)</text>
+  <rect x="976" y="109" width="156" height="20" rx="3" fill="#0b180f" stroke="#245c31" stroke-width="1"/>
+  <text x="1054" y="123" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10" font-weight="bold" fill="#54ff8a" text-anchor="middle">UPGRADE-SAFE IPS</text>
+
+  <rect x="68" y="140" width="242" height="74" rx="4" fill="#0d150f" stroke="#245c31" stroke-width="1"/>
+  <text x="80" y="162" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#f2f7f3">Kernel &amp; APT Hardening</text>
+  <text x="80" y="182" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#95a89a">sysctl SYN cookies + rp_filter</text>
+  <text x="80" y="200" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#54ff8a">99-keep-custom-configs</text>
+
+  <line x1="310" y1="177" x2="338" y2="177" stroke="#54ff8a" stroke-width="1.75" marker-end="url(#arrowGreen)"/>
+
+  <rect x="342" y="140" width="242" height="74" rx="4" fill="#0d150f" stroke="#245c31" stroke-width="1"/>
+  <text x="354" y="162" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#f2f7f3">Lockout-Safe SSH</text>
+  <text x="354" y="182" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#95a89a">Verifies authorized_keys first</text>
+  <text x="354" y="200" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#54ff8a">sshd -t gate before reload</text>
+
+  <line x1="584" y1="177" x2="612" y2="177" stroke="#54ff8a" stroke-width="1.75" marker-end="url(#arrowGreen)"/>
+
+  <rect x="616" y="140" width="242" height="74" rx="4" fill="#0d150f" stroke="#245c31" stroke-width="1"/>
+  <text x="628" y="162" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#f2f7f3">IPv6 + CrowdSec IPS</text>
+  <text x="628" y="182" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#95a89a">nftables ip6 guard + LAPI :8099</text>
+  <text x="628" y="200" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#54ff8a">SSH exempt + Fail2Ban .local</text>
+
+  <line x1="858" y1="177" x2="886" y2="177" stroke="#54ff8a" stroke-width="1.75" marker-end="url(#arrowGreen)"/>
+
+  <rect x="890" y="140" width="242" height="74" rx="4" fill="#0d150f" stroke="#245c31" stroke-width="1"/>
+  <text x="902" y="162" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#f2f7f3">04:50 Daily Healer</text>
+  <text x="902" y="182" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#95a89a">Runs after 04:41 Hestia update</text>
+  <text x="902" y="200" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#54ff8a">Heals iptables &amp; .txt rules</text>
+
+  <!-- Lane 2: Hybrid Backup, Prune & Verify -->
+  <rect x="50" y="242" width="1100" height="126" rx="5" fill="#070c0d" stroke="#1b4d54" stroke-width="1.35"/>
+  <rect x="50" y="242" width="5" height="126" rx="2" fill="#5cf6ff"/>
+  <text x="70" y="266" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="bold" fill="#5cf6ff" letter-spacing="1.1">02 // HYBRID BACKUP, PRUNE &amp; VERIFY (backup-core-patches + restic)</text>
+  <rect x="976" y="249" width="156" height="20" rx="3" fill="#071a1e" stroke="#1b4d54" stroke-width="1"/>
+  <text x="1054" y="263" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10" font-weight="bold" fill="#5cf6ff" text-anchor="middle">DRY-RUN RETENTION</text>
+
+  <rect x="68" y="280" width="242" height="74" rx="4" fill="#0d150f" stroke="#1b4d54" stroke-width="1"/>
+  <text x="80" y="302" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#f2f7f3">02:30 Restic + 05:10 TAR</text>
+  <text x="80" y="322" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#95a89a">Secondary recovery key (0400)</text>
+  <text x="80" y="340" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#5cf6ff">Pre-dump mysqlrepair fix</text>
+
+  <line x1="310" y1="317" x2="338" y2="317" stroke="#5cf6ff" stroke-width="1.75" marker-end="url(#arrowCyan)"/>
+
+  <rect x="342" y="280" width="242" height="74" rx="4" fill="#0d150f" stroke="#1b4d54" stroke-width="1"/>
+  <text x="354" y="302" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#f2f7f3">YYYY/MM_MONTH + Cloud</text>
+  <text x="354" y="322" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#95a89a">Keeps panel symlinks intact</text>
+  <text x="354" y="340" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#5cf6ff">B2 / SFTP / rclone with retry</text>
+
+  <line x1="584" y1="317" x2="612" y2="317" stroke="#5cf6ff" stroke-width="1.75" marker-end="url(#arrowCyan)"/>
+
+  <rect x="616" y="280" width="242" height="74" rx="4" fill="#0d150f" stroke="#1b4d54" stroke-width="1"/>
+  <text x="628" y="302" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#f2f7f3">v-prune-backups</text>
+  <text x="628" y="322" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#95a89a">Daily / weekly / monthly tiers</text>
+  <text x="628" y="340" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#5cf6ff">--dry-run before --apply</text>
+
+  <line x1="858" y1="317" x2="886" y2="317" stroke="#5cf6ff" stroke-width="1.75" marker-end="url(#arrowCyan)"/>
+
+  <rect x="890" y="280" width="242" height="74" rx="4" fill="#0d150f" stroke="#1b4d54" stroke-width="1"/>
+  <text x="902" y="302" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#f2f7f3">v-verify-backups</text>
+  <text x="902" y="322" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#95a89a">Reconciles remote &amp; TAR meta</text>
+  <text x="902" y="340" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#5cf6ff">Feeds backup-verify.status</text>
+
+  <!-- Lane 3: Continuous Policy & Weekly Audits -->
+  <rect x="50" y="382" width="1100" height="126" rx="5" fill="#0b0b07" stroke="#6b5617" stroke-width="1.35"/>
+  <rect x="50" y="382" width="5" height="126" rx="2" fill="#ffd24a"/>
+  <text x="70" y="406" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="bold" fill="#ffd24a" letter-spacing="1.1">03 // CONTINUOUS POLICY &amp; WEEKLY AUDITS (cron + MCP read wrappers)</text>
+  <rect x="976" y="389" width="156" height="20" rx="3" fill="#191407" stroke="#6b5617" stroke-width="1"/>
+  <text x="1054" y="403" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10" font-weight="bold" fill="#ffd24a" text-anchor="middle">A-F GRADE + ALERTS</text>
+
+  <rect x="68" y="420" width="242" height="74" rx="4" fill="#0d150f" stroke="#6b5617" stroke-width="1"/>
+  <text x="80" y="442" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#f2f7f3">Hourly Mail Guard</text>
+  <text x="80" y="462" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#95a89a">25MB cap + From: anti-spoof</text>
+  <text x="80" y="480" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#ffd24a">Non-admin forward lock (S67)</text>
+
+  <line x1="310" y1="457" x2="338" y2="457" stroke="#ffd24a" stroke-width="1.75" marker-end="url(#arrowAmber)"/>
+
+  <rect x="342" y="420" width="242" height="74" rx="4" fill="#0d150f" stroke="#6b5617" stroke-width="1"/>
+  <text x="354" y="442" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#f2f7f3">Sun 04:30 Cleanup</text>
+  <text x="354" y="462" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#95a89a">v-clean-garbage + logrotate</text>
+  <text x="354" y="480" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#ffd24a">Journals, PHP sessions, spam</text>
+
+  <line x1="584" y1="457" x2="612" y2="457" stroke="#ffd24a" stroke-width="1.75" marker-end="url(#arrowAmber)"/>
+
+  <rect x="616" y="420" width="242" height="74" rx="4" fill="#0d150f" stroke="#6b5617" stroke-width="1"/>
+  <text x="628" y="442" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#f2f7f3">Sun 07:00 Security Audit</text>
+  <text x="628" y="462" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#95a89a">v-security-audit (70 checks)</text>
+  <text x="628" y="480" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#ffd24a">YARA malware + TLS + OWASP</text>
+
+  <line x1="858" y1="457" x2="886" y2="457" stroke="#ffd24a" stroke-width="1.75" marker-end="url(#arrowAmber)"/>
+
+  <rect x="890" y="420" width="242" height="74" rx="4" fill="#0d150f" stroke="#6b5617" stroke-width="1"/>
+  <text x="902" y="442" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#f2f7f3">Sun 08:00 Health Digest</text>
+  <text x="902" y="462" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#95a89a">v-system-report + git mirror</text>
+  <text x="902" y="480" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#ffd24a">Dark HTML mail + MCP feed</text>
+
+  <!-- Bottom Guardrail Strip -->
+  <rect x="50" y="522" width="1100" height="74" rx="5" fill="#0a0809" stroke="#6b1d2e" stroke-width="1.25"/>
+  <text x="70" y="544" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="bold" fill="#ff5c7a" letter-spacing="1.1">UPGRADE-SAFE GUARDRAILS (RE-RUNS NEVER CLOBBER PRODUCTION STATE)</text>
+
+  <rect x="68" y="556" width="242" height="28" rx="3" fill="#0b180f" stroke="#245c31" stroke-width="1"/>
+  <text x="189" y="574" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="bold" fill="#54ff8a" text-anchor="middle">EXISTING /etc PRESERVED</text>
+
+  <rect x="342" y="556" width="242" height="28" rx="3" fill="#071a1e" stroke="#1b4d54" stroke-width="1"/>
+  <text x="463" y="574" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="bold" fill="#5cf6ff" text-anchor="middle">0700 ROLLBACK VAULT</text>
+
+  <rect x="616" y="556" width="242" height="28" rx="3" fill="#191407" stroke="#6b5617" stroke-width="1"/>
+  <text x="737" y="574" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="bold" fill="#ffd24a" text-anchor="middle">CORE PINNED TO 1.10.10</text>
+
+  <rect x="890" y="556" width="242" height="28" rx="3" fill="#1c090e" stroke="#6b1d2e" stroke-width="1"/>
+  <text x="1011" y="574" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="bold" fill="#ff5c7a" text-anchor="middle">UNTESTED PANEL -&gt; HOLD + ALERT</text>
+
+  <!-- Footer -->
+  <line x1="50" y1="612" x2="1150" y2="612" stroke="#18421b" stroke-width="1.5"/>
+  <text x="50" y="638" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" fill="#95a89a" letter-spacing="1.1">HESTIACP-TOOLKIT // PRODUCTION LIFECYCLE</text>
+
+  <line x1="552" y1="634" x2="572" y2="634" stroke="#54ff8a" stroke-width="2"/>
+  <text x="580" y="638" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#95a89a">DEFENSE</text>
+  <line x1="650" y1="634" x2="670" y2="634" stroke="#5cf6ff" stroke-width="2"/>
+  <text x="678" y="638" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#95a89a">BACKUP</text>
+  <line x1="744" y1="634" x2="764" y2="634" stroke="#ffd24a" stroke-width="2"/>
+  <text x="772" y="638" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#95a89a">AUDIT</text>
+  <line x1="826" y1="634" x2="846" y2="634" stroke="#ff5c7a" stroke-width="2"/>
+  <text x="854" y="638" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#95a89a">FAIL-CLOSED</text>
+
+  <text x="1150" y="638" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="13" font-weight="bold" fill="#54ff8a" text-anchor="end" letter-spacing="1.5">WEBXTEK STUDIO / MIT</text>
+</svg>
