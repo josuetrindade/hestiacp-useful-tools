@@ -269,6 +269,24 @@ do_status() {
     done
 }
 
+write_verify_failed_status() {
+    local reason="$1"
+    local tmp_status=""
+    mkdir -p "$(dirname "$VERIFY_STATUS_FILE")" 2>/dev/null || return 0
+    tmp_status="$(umask 022 && mktemp "${VERIFY_STATUS_FILE}.tmp.XXXXXX" 2>/dev/null || true)"
+    [ -n "$tmp_status" ] || return 0
+    {
+        echo "checked_at=$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+        echo "verification_scope=metadata"
+        echo "restic_enabled=yes"
+        echo "failed_users=1"
+        echo "status=BACKUP_VERIFY_FAILED"
+        echo "FAIL_VERIFY ${reason}"
+    } > "$tmp_status"
+    chmod 0644 "$tmp_status" 2>/dev/null || true
+    mv -f -- "$tmp_status" "$VERIFY_STATUS_FILE" 2>/dev/null || rm -f -- "$tmp_status" 2>/dev/null || true
+}
+
 emit_failure_alerts() {
     local failed_list="$1"
     local verify_rc="$2"
@@ -395,9 +413,11 @@ do_run_daily() {
     if [ ! -e "$BIN/v-verify-backups" ]; then
         echo "$(date '+%F %T') [ERROR] Verification command missing: $BIN/v-verify-backups" >&2
         verify_rc=127
+        write_verify_failed_status "v-verify-backups missing (exit 127)"
     elif [ ! -x "$BIN/v-verify-backups" ]; then
         echo "$(date '+%F %T') [ERROR] Verification command is not executable: $BIN/v-verify-backups" >&2
         verify_rc=126
+        write_verify_failed_status "v-verify-backups not executable (exit 126)"
     elif [ "$HESTIA" = "/usr/local/hestia" ] && [ -f /root/.b2_account_info ]; then
         B2_ACCOUNT_INFO=/root/.b2_account_info "$BIN/v-verify-backups" --status-file="$VERIFY_STATUS_FILE" --quiet 9>&- || verify_rc=$?
     else
@@ -472,6 +492,19 @@ valid_export_timestamp() {
         [[ "$2" =~ ^[0-9]{2}:[0-9]{2}:[0-9]{2}$ ]]
 }
 
+valid_restic_user() {
+    local u="$1"
+    [ -n "$u" ] &&
+        [ "$u" != "." ] &&
+        [ "$u" != ".." ] &&
+        [[ "$u" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$ ]]
+}
+
+valid_restic_snapshot() {
+    local s="$1"
+    [[ "$s" =~ ^(latest|[A-Fa-f0-9]{8,64})$ ]]
+}
+
 check_export_directory() {
     local resolved
     resolved=$(readlink -f -- "$1") || return 1
@@ -497,7 +530,7 @@ do_dump_tar() {
         echo "Usage: v-restic-manager --dump-tar <USER> [SNAPSHOT|latest] <OUTPUT_TAR> [SUBPATH]" >&2
         exit 2
     fi
-    if [[ ! "$user" =~ ^[A-Za-z0-9._-]+$ ]] || [[ ! "$snapshot" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    if ! valid_restic_user "$user" || ! valid_restic_snapshot "$snapshot"; then
         echo "ERROR: Invalid user or snapshot identifier." >&2
         exit 2
     fi
@@ -518,7 +551,7 @@ do_dump_tar() {
     mkdir -p "$(dirname "$output_tar")"
     EXPORT_OUTPUT_TEMP="$(umask 077 && mktemp "${output_tar}.part.XXXXXX")" || exit 1
     echo "$(date '+%F %T') [DUMP] Streaming Restic snapshot '$snapshot' ($subpath) for $user to $output_tar..."
-    if ! restic --repo "${REPO%/}/$user" --password-file "$pw_file" --no-lock dump "$snapshot" "$subpath" > "$EXPORT_OUTPUT_TEMP" ||
+    if ! restic --repo "${REPO%/}/$user" --password-file "$pw_file" --no-lock dump -- "$snapshot" "$subpath" > "$EXPORT_OUTPUT_TEMP" ||
         ! tar -tf "$EXPORT_OUTPUT_TEMP" >/dev/null; then
         echo "ERROR: Failed to stream Restic dump for $user ($snapshot)." >&2
         exit 1
@@ -545,7 +578,7 @@ do_export_tar() {
         echo "Usage: v-restic-manager --export-tar <USER> [SNAPSHOT|latest] [OUTPUT_TAR] [--no-register]" >&2
         exit 2
     fi
-    if [[ ! "$user" =~ ^[A-Za-z0-9._-]+$ ]] || [[ ! "$snapshot" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    if ! valid_restic_user "$user" || ! valid_restic_snapshot "$snapshot"; then
         echo "ERROR: Invalid user or snapshot identifier." >&2
         exit 2
     fi
@@ -575,7 +608,7 @@ do_export_tar() {
     stage_real=$(readlink -f -- "$EXPORT_STAGE_DIR") || exit 1
     EXPORT_STAGE_DIR="$stage_real"
     echo "$(date '+%F %T') [EXPORT] Restoring snapshot '$snapshot' for $user into temporary staging area..."
-    if ! restic --repo "${REPO%/}/$user" --password-file "$pw_file" --no-lock restore "$snapshot" --target "$EXPORT_STAGE_DIR" >/dev/null; then
+    if ! restic --repo "${REPO%/}/$user" --password-file "$pw_file" --no-lock restore --target "$EXPORT_STAGE_DIR" -- "$snapshot" >/dev/null; then
         echo "ERROR: Failed to extract Restic snapshot '$snapshot' for $user." >&2
         exit 1
     fi
@@ -745,7 +778,7 @@ do_web_download() {
     load_hestia_restic_conf
     local user="${POSITIONAL_ARGS[0]:-}"
     local snapshot="${POSITIONAL_ARGS[1]:-latest}"
-    if [ -z "$user" ] || [[ ! "$user" =~ ^[A-Za-z0-9._-]+$ ]] || [[ ! "$snapshot" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    if ! valid_restic_user "$user" || ! valid_restic_snapshot "$snapshot"; then
         echo "ERROR|Invalid user or snapshot"
         exit 2
     fi
@@ -756,7 +789,7 @@ do_web_download() {
     fi
     local backup_root="${BACKUP:-/backup}"
     local bconf_raw=""
-    bconf_raw="$(restic --repo "${REPO%/}/$user" --password-file "$pw_file" --no-lock dump "$snapshot" "$HESTIA_HOME_ROOT/$user/backup/backup.conf" 2>/dev/null || true)"
+    bconf_raw="$(restic --repo "${REPO%/}/$user" --password-file "$pw_file" --no-lock dump -- "$snapshot" "$HESTIA_HOME_ROOT/$user/backup/backup.conf" 2>/dev/null || true)"
     if [ -z "$bconf_raw" ]; then
         echo "ERROR|Unable to read snapshot metadata"
         exit 1

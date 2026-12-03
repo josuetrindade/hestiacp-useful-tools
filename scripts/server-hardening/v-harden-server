@@ -287,19 +287,121 @@ heal_f2b_desync() {
 sanitize_tenant_web_logs() {
     local home_root="${HESTIA_HOME_ROOT:-/home}"
     [ -d "$home_root" ] && [ ! -L "$home_root" ] || return 0
-    local pubhtml debug_log
-    for pubhtml in "$home_root"/*/web/*/public_html; do
-        [ -d "$pubhtml" ] && [ ! -L "$pubhtml" ] || continue
-        debug_log="$pubhtml/wp-content/debug.log"
-        if [ -f "$debug_log" ] && [ ! -L "$debug_log" ]; then
-            if [ ! -s "$debug_log" ]; then
-                rm -f "$debug_log" 2>/dev/null || true
-            else
-                chmod 0640 "$debug_log" 2>/dev/null || true
-            fi
-        fi
-        find -P "$pubhtml" -maxdepth 4 -type f -name '*.log' \( -perm -o+r -o -perm -o+w -o -perm -o+x -o -perm -g+w \) -exec chmod 0640 {} + 2>/dev/null || true
-    done
+    python3 - "$home_root" << 'PYEOF' 2>/dev/null || true
+import os
+import stat
+import sys
+
+home_root = sys.argv[1]
+DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW
+
+try:
+    home_fd = os.open(home_root, DIR_FLAGS)
+except OSError:
+    sys.exit(0)
+
+
+def walk_logs(dfd: int, depth: int) -> None:
+    if depth > 4:
+        return
+    try:
+        with os.scandir(dfd) as it:
+            entries = list(it)
+    except OSError:
+        return
+    for entry in entries:
+        try:
+            est = entry.stat(follow_symlinks=False)
+        except OSError:
+            continue
+        if stat.S_ISLNK(est.st_mode):
+            continue
+        if stat.S_ISDIR(est.st_mode):
+            if depth < 4:
+                try:
+                    sub_fd = os.open(entry.name, DIR_FLAGS, dir_fd=dfd)
+                except OSError:
+                    continue
+                try:
+                    walk_logs(sub_fd, depth + 1)
+                finally:
+                    os.close(sub_fd)
+        elif stat.S_ISREG(est.st_mode) and est.st_nlink == 1 and entry.name.endswith(".log"):
+            if (est.st_mode & 0o037) != 0:
+                try:
+                    ffd = os.open(entry.name, FILE_FLAGS, dir_fd=dfd)
+                except OSError:
+                    continue
+                try:
+                    fst = os.fstat(ffd)
+                    if stat.S_ISREG(fst.st_mode) and fst.st_nlink == 1:
+                        os.fchmod(ffd, 0o640)
+                except OSError:
+                    pass
+                finally:
+                    os.close(ffd)
+
+
+try:
+    with os.scandir(home_fd) as users_it:
+        user_entries = list(users_it)
+    for u_ent in user_entries:
+        try:
+            u_fd = os.open(u_ent.name, DIR_FLAGS, dir_fd=home_fd)
+        except OSError:
+            continue
+        try:
+            try:
+                web_fd = os.open("web", DIR_FLAGS, dir_fd=u_fd)
+            except OSError:
+                continue
+            try:
+                with os.scandir(web_fd) as dom_it:
+                    dom_entries = list(dom_it)
+                for d_ent in dom_entries:
+                    try:
+                        d_fd = os.open(d_ent.name, DIR_FLAGS, dir_fd=web_fd)
+                    except OSError:
+                        continue
+                    try:
+                        try:
+                            pub_fd = os.open("public_html", DIR_FLAGS, dir_fd=d_fd)
+                        except OSError:
+                            continue
+                        try:
+                            try:
+                                wpc_fd = os.open("wp-content", DIR_FLAGS, dir_fd=pub_fd)
+                            except OSError:
+                                wpc_fd = None
+                            if wpc_fd is not None:
+                                try:
+                                    dl_st = os.lstat("debug.log", dir_fd=wpc_fd)
+                                    if stat.S_ISREG(dl_st.st_mode) and dl_st.st_nlink == 1:
+                                        if dl_st.st_size == 0:
+                                            os.unlink("debug.log", dir_fd=wpc_fd)
+                                        elif (dl_st.st_mode & 0o037) != 0:
+                                            dl_fd = os.open("debug.log", FILE_FLAGS, dir_fd=wpc_fd)
+                                            try:
+                                                os.fchmod(dl_fd, 0o640)
+                                            finally:
+                                                os.close(dl_fd)
+                                except OSError:
+                                    pass
+                                finally:
+                                    os.close(wpc_fd)
+                            walk_logs(pub_fd, 1)
+                        finally:
+                            os.close(pub_fd)
+                    finally:
+                        os.close(d_fd)
+            finally:
+                os.close(web_fd)
+        finally:
+            os.close(u_fd)
+finally:
+    os.close(home_fd)
+PYEOF
 }
 
 write_file_if_changed() {
@@ -1300,10 +1402,13 @@ EOF
         cscli bouncers delete "$bouncer_name" >/dev/null 2>&1 || true
         local bkey
         bkey=$(cscli bouncers add "$bouncer_name" -o raw)
-        cat << EOF > /etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml.local
+        (
+            umask 077
+            cat << EOF > /etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml.local
 api_url: http://${CS_LAPI_ADDR}/
 api_key: ${bkey}
 EOF
+        )
         chmod 0600 /etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml.local
     fi
     # Clean up unused auto-generated package bouncers (cs-firewall-bouncer-*) when our explicit .local bouncer is active

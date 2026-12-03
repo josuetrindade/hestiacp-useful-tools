@@ -40,6 +40,16 @@ if [ -f "/etc/hestiacp-github-mirror.settings" ]; then
 fi
 # ==============================================================================
 
+if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
+    echo "Usage: v-github-mirror [--test-email | --force-notification | --help]"
+    exit 0
+fi
+
+if [ "${EUID:-$(id -u)}" -ne 0 ]; then
+    echo "ERROR: v-github-mirror must be run as root." >&2
+    exit 1
+fi
+
 # Ensure log file exists
 touch "$LOG_FILE"
 chmod 640 "$LOG_FILE"
@@ -474,7 +484,7 @@ if len(parts) < 2:
     sys.exit(0)
 
 top = parts[0]
-if top == "conf":
+if top in ("conf", ".ssh", "backup", "tmp"):
     sys.exit(1)
 home_fd = os.open(user_home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
 try:
@@ -862,10 +872,16 @@ while IFS='|' read -r user repo branch dest_path retention_mode retention_count 
         continue
     fi
 
-    # Reject empty or path-traversal destinations
+    # Reject empty, path-traversal, or protected system subdirectories under user home
     case "$dest_path" in
         ""|*..*|/*)
             msg="Invalid destination path '$dest_path'. Must be relative to user home without '..'."
+            log "ERROR: $msg"
+            REPOS_FAILED+=("$user/$safe_repo: $msg")
+            continue
+            ;;
+        conf|conf/*|.ssh|.ssh/*|backup|backup/*|tmp|tmp/*)
+            msg="Invalid destination path '$dest_path'. Protected HestiaCP user subdirectories (conf, .ssh, backup, tmp) are disallowed."
             log "ERROR: $msg"
             REPOS_FAILED+=("$user/$safe_repo: $msg")
             continue

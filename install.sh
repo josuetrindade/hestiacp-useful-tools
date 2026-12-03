@@ -161,9 +161,13 @@ if command -v flock >/dev/null 2>&1; then
     fi
 fi
 
-# Legacy APT DPkg::Post-Invoke calls install.sh with 0 arguments, </dev/null, and no SSH/sudo session
+# Legacy APT DPkg::Post-Invoke calls install.sh with 0 arguments, </dev/null, and no SSH/sudo session.
+# Restrict automatic APT-hook downgrade to actual dpkg/apt parent invocations (or explicit --apt-hook).
 if [ "$ORIG_ARGC" -eq 0 ] && [ ! -t 0 ] && [ "$INTERACTIVE_WIZARD_OVERRIDE" != true ] && [ -z "${HESTIA_APT_HOOK:-}" ] && [ -z "${SSH_CONNECTION:-}" ] && [ -z "${SUDO_USER:-}" ]; then
-    export HESTIA_APT_HOOK=1
+    ppid_comm="$(ps -o comm= -p "${PPID:-0}" 2>/dev/null | tr -d '[:space:]' || true)"
+    if [ -n "${DPKG_FRONTEND_LOCKED:-}" ] || [ -n "${APT_HOOK_INFO_FD:-}" ] || [[ "$ppid_comm" =~ ^(dpkg|apt|apt-get)$ ]]; then
+        export HESTIA_APT_HOOK=1
+    fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -218,6 +222,10 @@ ensure_dir_0700() {
     fi
     if ! (umask 077 && mkdir -p "$dir") || [ -L "$dir" ] || ! chmod 0700 "$dir"; then
         return 1
+    fi
+    if [ "${EUID:-$(id -u)}" -eq 0 ]; then
+        chown root:root "$dir" 2>/dev/null || return 1
+        [ -O "$dir" ] || return 1
     fi
     return 0
 }
@@ -478,6 +486,7 @@ if ! echo "$backup_system" | grep -qE "b2|sftp|ftp|rclone" && { [ -t 0 ] || [ "$
                     echo "  ❌ Failed. Try manually: v-add-backup-host sftp HOST USER PASSWORD"
                 fi
             fi
+            unset sftp_pass
             ;;
         4)
             echo ""
@@ -499,6 +508,7 @@ if ! echo "$backup_system" | grep -qE "b2|sftp|ftp|rclone" && { [ -t 0 ] || [ "$
                     echo "  ❌ Failed. Try manually: v-add-backup-host ftp HOST USER PASSWORD"
                 fi
             fi
+            unset ftp_pass
             ;;
         *)
             echo ""
@@ -647,7 +657,7 @@ CRONHEADER
     if [ "$cron_write_ok" = true ] && cron_has_active_github_mirror_jobs; then
         ts="$(date +%Y%m%d-%H%M%S)"
         for legacy_cron in "$LEGACY_CRON_DIR"/hestia-github-mirror "$LEGACY_CRON_DIR"/hestia-github-mirror-weekly "$LEGACY_CRON_DIR"/hestia-github-mirror*.disabled.*; do
-            [ -f "$legacy_cron" ] || continue
+            [ -f "$legacy_cron" ] && [ ! -L "$legacy_cron" ] || continue
             if ensure_dir_0700 "$BAK_DIR" && mv -f "$legacy_cron" "$BAK_DIR/$(basename "$legacy_cron").${ts}"; then
                 echo "  -> Archived legacy cron to $BAK_DIR: $(basename "$legacy_cron")"
             else
@@ -670,7 +680,7 @@ if [ "$TAR_SCHEDULE_ACTION" != "keep" ] && \
             tar_cron_match_re='v-backup-users'
             tar_cron_sub_re='s|^[0-9*]\+ [0-9*]\+ [0-9*]\+ [0-9*]\+ [0-9*]\+\(.*v-backup-users\)|30 03 1 * *\1|'
         fi
-        if [ -f "$HESTIAWEB_CRONTAB" ] && grep -qE "$tar_cron_match_re" "$HESTIAWEB_CRONTAB" 2>/dev/null; then
+        if [ -f "$HESTIAWEB_CRONTAB" ] && [ ! -L "$HESTIAWEB_CRONTAB" ] && grep -qE "$tar_cron_match_re" "$HESTIAWEB_CRONTAB" 2>/dev/null; then
             if sed -i "$tar_cron_sub_re" "$HESTIAWEB_CRONTAB"; then
                 echo "  -> [OK] Updated v-backup-users to Monthly Hybrid schedule (30 03 1 * *)"
             else

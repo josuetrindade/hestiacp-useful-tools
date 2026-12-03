@@ -117,13 +117,22 @@ if grep -qE "Message size exceeds the limit of [0-9]+MB" "$CONFIG_FILE"; then
         UPDATE_NEEDED=1
     fi
 
-    # Check if it matches the desired LIMIT_OUTGOING_ONLY configuration
-    HAS_AUTH_LIMIT=$(grep -c "authenticated *= *" "$CONFIG_FILE")
-    
+    # Check if it matches the desired LIMIT_OUTGOING_ONLY configuration inside our managed Exim limit block
+    if grep -q "\[hestia-exim-limit-start\]" "$CONFIG_FILE" 2>/dev/null; then
+        HAS_AUTH_LIMIT=$(sed -n '/# \[hestia-exim-limit-start\]/,/# \[hestia-exim-limit-end\]/p' "$CONFIG_FILE" | grep -c "authenticated *= *")
+    else
+        HAS_AUTH_LIMIT=$(awk '/Message size exceeds the limit of [0-9]+MB/{flag=1} flag{print} /continue *=/{if(flag) exit}' "$CONFIG_FILE" | grep -c "authenticated *= *")
+    fi
+
     if [ "$LIMIT_OUTGOING_ONLY" == "TRUE" ]; then
         if [ "$HAS_AUTH_LIMIT" -eq 0 ]; then
             log_wrapper "Updating patch: Adding 'authenticated = *' to limit ONLY outgoing mails..."
-            sed -i -E "/condition      = \\\$\{if >\\{\\\$message_size\\}\\{[0-9]+M\\}\\}/a \\         authenticated  = *" "$CONFIG_FILE"
+            if grep -q "\[hestia-exim-limit-start\]" "$CONFIG_FILE" 2>/dev/null; then
+                sed -i -E "/# \[hestia-exim-limit-start\]/,/# \[hestia-exim-limit-end\]/{/condition      = \\\$\{if >\\{\\\$message_size\\}\\{[0-9]+M\\}\\}/a \\         authenticated  = *
+}" "$CONFIG_FILE"
+            else
+                sed -i -E "/condition      = \\\$\{if >\\{\\\$message_size\\}\\{[0-9]+M\\}\\}/a \\         authenticated  = *" "$CONFIG_FILE"
+            fi
             sed -i -E "s/# Deny messages larger than ([0-9]+)MB with custom error message$/# Deny messages larger than \1MB with custom error message (ONLY for authenticated users)/" "$CONFIG_FILE"
             UPDATE_NEEDED=1
         else
@@ -133,7 +142,11 @@ if grep -qE "Message size exceeds the limit of [0-9]+MB" "$CONFIG_FILE"; then
         # LIMIT_OUTGOING_ONLY = FALSE (Limit ALL)
         if [ "$HAS_AUTH_LIMIT" -gt 0 ]; then
             log_wrapper "Updating patch: Removing 'authenticated = *' to limit ALL mails (incoming & outgoing)..."
-            sed -i '/authenticated  = \*/d' "$CONFIG_FILE"
+            if grep -q "\[hestia-exim-limit-start\]" "$CONFIG_FILE" 2>/dev/null; then
+                sed -i '/# \[hestia-exim-limit-start\]/,/# \[hestia-exim-limit-end\]/{/authenticated  = \*/d}' "$CONFIG_FILE"
+            else
+                sed -i '/# Warn admin about large message before rejecting/,/Message size exceeds the limit/{/authenticated  = \*/d}' "$CONFIG_FILE"
+            fi
             UPDATE_NEEDED=1
         else
             log_wrapper "Configuration correct: Limiting ALL mails (${MAX_MESSAGE_SIZE_MB}MB)."
@@ -148,7 +161,7 @@ else
         AUTH_LINE="\n         authenticated  = *"
     fi
 
-    sed -i "s/acl_check_data:/acl_check_data:\n  # Warn admin about large message before rejecting\n  warn   condition      = \${if >{\$message_size}{${MAX_MESSAGE_SIZE_MB}M}}${AUTH_LINE}\n         log_message    = Large message rejected: from \$sender_address to \$recipients size \$message_size\n         continue       =\n\n  # Deny messages larger than ${MAX_MESSAGE_SIZE_MB}MB with custom error message (ONLY for authenticated users)\n  deny   message        = Message size exceeds the limit of ${MAX_MESSAGE_SIZE_MB}MB. Please use Google Drive, WeTransfer, Dropbox, OneDrive or similar services to share large files.\n         condition      = \${if >{\$message_size}{${MAX_MESSAGE_SIZE_MB}M}}${AUTH_LINE}\n/" "$CONFIG_FILE"
+    sed -i "s/acl_check_data:/acl_check_data:\n  # [hestia-exim-limit-start]\n  # Warn admin about large message before rejecting\n  warn   condition      = \${if >{\$message_size}{${MAX_MESSAGE_SIZE_MB}M}}${AUTH_LINE}\n         log_message    = Large message rejected: from \$sender_address to \$recipients size \$message_size\n         continue       =\n\n  # Deny messages larger than ${MAX_MESSAGE_SIZE_MB}MB with custom error message (ONLY for authenticated users)\n  deny   message        = Message size exceeds the limit of ${MAX_MESSAGE_SIZE_MB}MB. Please use Google Drive, WeTransfer, Dropbox, OneDrive or similar services to share large files.\n         condition      = \${if >{\$message_size}{${MAX_MESSAGE_SIZE_MB}M}}${AUTH_LINE}\n  # [hestia-exim-limit-end]\n/" "$CONFIG_FILE"
     
     sed -i 's/^message_size_limit = [0-9]\+M/# message_size_limit = 25M/' "$CONFIG_FILE"
     UPDATE_NEEDED=1

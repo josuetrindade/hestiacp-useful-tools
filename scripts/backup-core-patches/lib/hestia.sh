@@ -542,7 +542,13 @@ if ($read_only === true || empty($_GET["snapshot"])) {
 	exit();
 }
 
-$snapshot = quoteshellarg($_GET["snapshot"]);
+$raw_snapshot = trim((string) ($_GET["snapshot"] ?? ""));
+if (preg_match('/^(?:latest|[a-fA-F0-9]{8,64})$/', $raw_snapshot) !== 1) {
+	header("Location: /list/backup/incremental/");
+	exit();
+}
+
+$snapshot = quoteshellarg($raw_snapshot);
 exec(
 	HESTIA_CMD . "v-restic-manager --web-download " . $user . " " . $snapshot,
 	$output,
@@ -864,7 +870,13 @@ if (empty($_GET["snapshot"])) {
 	render_page($user, $TAB, "list_backup_incremental");
 } else {
 	if (empty($_GET["browse"])) {
-		$snapshot = quoteshellarg($_GET["snapshot"]);
+		$raw_snapshot = trim((string) ($_GET["snapshot"] ?? ""));
+if (preg_match('/^(?:latest|[a-fA-F0-9]{8,64})$/', $raw_snapshot) !== 1) {
+	header("Location: /list/backup/incremental/");
+	exit();
+}
+
+$snapshot = quoteshellarg($raw_snapshot);
 		exec(HESTIA_CMD . "v-list-user-backup-restic $user $snapshot json", $output, $return_var);
 		$data = json_decode(implode("", $output), true);
 		render_page($user, $TAB, "list_backup_detail_incremental");
@@ -873,7 +885,13 @@ if (empty($_GET["snapshot"])) {
 			$_GET["folder"] = "/home/" . $user_plain;
 		}
 		$folder = quoteshellarg($_GET["folder"]);
-		$snapshot = quoteshellarg($_GET["snapshot"]);
+		$raw_snapshot = trim((string) ($_GET["snapshot"] ?? ""));
+if (preg_match('/^(?:latest|[a-fA-F0-9]{8,64})$/', $raw_snapshot) !== 1) {
+	header("Location: /list/backup/incremental/");
+	exit();
+}
+
+$snapshot = quoteshellarg($raw_snapshot);
 		exec(HESTIA_CMD . "v-list-user-files-restic $user $snapshot $folder", $output, $return_var);
 		$info = json_decode($output[0], true);
 		unset($output[0]);

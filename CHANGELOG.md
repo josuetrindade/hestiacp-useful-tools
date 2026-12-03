@@ -2,6 +2,18 @@
 
 All notable changes to `hestiacp-toolkit` are documented in this file.
 
+## [1.1.1] - 2026-12-03
+
+### Security & Fixes
+- `v-clean-garbage`: restricted `/tmp` and `/var/tmp` core dump and lock-file scans to root-owned top-level entries (`-maxdepth 1 -user 0`) with explicit non-symlink guards to prevent unprivileged subdirectory TOCTOU unlinks.
+- `v-harden-server`: replaced shell `find`/wildcard loops in `sanitize_tenant_web_logs()` with descriptor-pinned `O_NOFOLLOW` traversal, and created `crowdsec-firewall-bouncer.yaml.local` strictly under `umask 077`.
+- `v-fix-web-permissions`: moved empty `wp-content/debug.log` cleanup into descriptor-pinned `_py_fs_op()` (`O_NOFOLLOW`) and fixed `get_all_users()` (`--all` mode) to call `v-list-sys-users plain` instead of invalid `v-list-users list`.
+- `v-restic-manager` & `scripts/backup-core-patches/lib/hestia.sh`: enforced strict `valid_restic_user()` / `valid_restic_snapshot()` validation (rejecting `.`, `..`, leading `-`), added `--` before `$snapshot` in `restic` calls, validated `$_GET["snapshot"]` in panel web handlers, and atomically recorded `BACKUP_VERIFY_FAILED` in `backup-verify.status` when `v-verify-backups` fails with exit `126`/`127`.
+- `install.sh`: restricted implicit `HESTIA_APT_HOOK=1` auto-detection to actual `dpkg`/`apt`/`apt-get` parent processes (`DPKG_FRONTEND_LOCKED` / `APT_HOOK_INFO_FD` / `PPID`), enforced `chown root:root` and ownership checks (`-O`) in `ensure_dir_0700()`, guarded cron mutations against symlinks, and cleared `sftp_pass`/`ftp_pass` variables immediately after setup.
+- `v-add-exim-limit`: scoped `authenticated = *` checks and `sed` edits strictly inside `# [hestia-exim-limit-start]` / `# [hestia-exim-limit-end]` markers.
+- `v-github-mirror`: added `--help` handling, root UID enforcement (`EUID -eq 0`), and explicit rejection of protected `conf`, `.ssh`, `backup`, and `tmp` tenant subdirectories.
+- Documentation: aligned `SECURITY.md` (`1.1.x` & accurate Restic paths) and `AI/knowledge/11` & `16`.
+
 ## [1.1.0] - 2026-12-03
 
 ### Added

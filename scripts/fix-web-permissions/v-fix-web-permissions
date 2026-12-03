@@ -323,6 +323,34 @@ try:
         finally:
             os.close(parent_fd)
 
+    elif op == "remove_empty_file":
+        try:
+            parent_fd, leaf = open_parent_and_leaf(web_fd, parts)
+        except OSError:
+            print("MISSING")
+            sys.exit(0)
+        try:
+            try:
+                st = os.lstat(leaf, dir_fd=parent_fd)
+            except OSError:
+                print("MISSING")
+                sys.exit(0)
+            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+                print("MISSING")
+                sys.exit(0)
+            if st.st_size != 0:
+                print("NONEMPTY")
+                sys.exit(0)
+            if mode_flag == "live":
+                os.unlink(leaf, dir_fd=parent_fd)
+                print("FIX")
+            elif mode_flag == "dry":
+                print("DRY")
+            else:
+                print("WARN")
+        finally:
+            os.close(parent_fd)
+
     elif op == "harden_dir":
         cur_fd = os.dup(web_fd)
         try:
@@ -777,16 +805,16 @@ fix_wordpress_extras() {
     local user="$2"
 
     harden_file "$pubhtml/wp-config.php" "$WP_CONFIG_PERM" "wp-config.php"
-    if [ -f "$pubhtml/wp-content/debug.log" ] && [ ! -L "$pubhtml/wp-content/debug.log" ] && [ ! -s "$pubhtml/wp-content/debug.log" ]; then
-        if [ "$AUDIT_ONLY" = true ]; then
-            log_warn "wp-content/debug.log is empty (0 bytes) — should be removed"
-        elif [ "$DRY_RUN" = true ]; then
-            log_dry "Would remove empty 0-byte wp-content/debug.log"
-        else
-            rm -f "$pubhtml/wp-content/debug.log" 2>/dev/null && log_fix "Removed empty 0-byte wp-content/debug.log"
-        fi
-    else
-        harden_file "$pubhtml/wp-content/debug.log" "640" "wp-content/debug.log"
+    local debug_rel debug_res
+    debug_rel=$(_rel_to_webdir "$pubhtml/wp-content/debug.log") || debug_rel=""
+    if [ -n "$debug_rel" ]; then
+        debug_res=$(_py_fs_op "remove_empty_file" "$user" "$CURRENT_DOMAIN" "$debug_rel" "640") || debug_res=""
+        case "$debug_res" in
+            WARN) log_warn "wp-content/debug.log is empty (0 bytes) - should be removed" ;;
+            DRY)  log_dry "Would remove empty 0-byte wp-content/debug.log" ;;
+            FIX)  log_fix "Removed empty 0-byte wp-content/debug.log" ;;
+            NONEMPTY) harden_file "$pubhtml/wp-content/debug.log" "640" "wp-content/debug.log" ;;
+        esac
     fi
 
     for writable_dir in "wp-content/uploads" "wp-content/cache" "wp-content/w3tc-config" "wp-content/upgrade" "wp-content/wc-logs"; do
@@ -948,10 +976,14 @@ get_user_domains() {
 
 get_all_users() {
     local u u_conf
-    if [ -x "$HESTIA/bin/v-list-users" ]; then
+    if [ -x "$HESTIA/bin/v-list-sys-users" ]; then
         while IFS= read -r u; do
             validate_hestia_user "$u" && printf '%s\n' "$u"
-        done < <("$HESTIA/bin/v-list-users" list 2>/dev/null)
+        done < <("$HESTIA/bin/v-list-sys-users" plain 2>/dev/null)
+    elif [ -x "$HESTIA/bin/v-list-users" ]; then
+        while IFS= read -r u; do
+            validate_hestia_user "$u" && printf '%s\n' "$u"
+        done < <("$HESTIA/bin/v-list-users" plain 2>/dev/null | awk '{print $1}')
     else
         for u_conf in "$HESTIA/data/users"/*/user.conf; do
             [ -f "$u_conf" ] && [ ! -L "$u_conf" ] || continue
