@@ -1,3 +1,4 @@
+<!-- hestiacp-knowledge: scope=core verified_hestia=1.10.10 -->
 # HestiaCP Dovecot (IMAP/POP3) Troubleshooting Guide
 
 ## 1. Verified System Paths (Consult `01-hestia-system-paths.md`)
@@ -19,7 +20,7 @@
 # Check status
 sudo -n systemctl status dovecot
 
-# Restart (safe — no syntax pre-check needed for Dovecot)
+# Restart (safe: no syntax pre-check needed for Dovecot)
 sudo -n systemctl restart dovecot
 
 # Show active configuration
@@ -37,10 +38,10 @@ This is the #1 Dovecot issue. The user can't log in to their email client.
     ```
     *Look for:* `auth failed`, `password mismatch`, `unknown user`.
 
-2.  **Verify Credentials in HestiaCP:**
+2.  **Verify Account in HestiaCP:**
     ```bash
-    # Check if the mail account exists
-    sudo -n /usr/local/hestia/bin/v-list-mail-account-ssl USER DOMAIN ACCOUNT
+    # Check if the mail account exists and inspect parameters
+    sudo -n /usr/local/hestia/bin/v-list-mail-account USER DOMAIN ACCOUNT
     ```
 
 3.  **Reset Password (If needed):**
@@ -94,6 +95,7 @@ Users see "Certificate mismatch" or "Untrusted certificate" when connecting.
 
 1.  **Check Mail Domain SSL:**
     ```bash
+    sudo -n /usr/local/hestia/bin/v-list-mail-domain-ssl USER DOMAIN
     sudo -n openssl x509 -enddate -noout -in /home/USER/conf/mail/DOMAIN/ssl/DOMAIN.crt
     ```
 

@@ -1,3 +1,4 @@
+<!-- hestiacp-knowledge: scope=core verified_hestia=1.10.10 -->
 # HestiaCP & Debian 12 System Paths Map
 
 This reference document maps the verified system paths for HestiaCP running on Debian 12. It serves as the primary source of truth for all diagnostic and configuration tasks.
@@ -45,7 +46,7 @@ This reference document maps the verified system paths for HestiaCP running on D
 | **Nginx Error Log** | `/var/log/nginx/error.log` | Global Nginx errors (Requires Root) |
 | **Apache Config** | `/etc/apache2/apache2.conf` | Global Backend configuration |
 | **Apache Error Log** | `/var/log/apache2/error.log` | Global Apache errors |
-| **PHP-FPM Configs** | `/etc/php/[VER]/fpm/php-fpm.conf` | Service config (7.4, 8.2, 8.3, 8.4) |
+| **PHP-FPM Configs** | `/etc/php/[VER]/fpm/php-fpm.conf` | Service config (e.g., 8.2, 8.3, 8.4; HestiaCP 1.10.10 supports up to 8.6) |
 | **PHP-FPM Pools** | `/etc/php/[VER]/fpm/pool.d/[DOMAIN].conf` | **CRITICAL:** Per-domain performance config (PM, Children) |
 | **PHP Templates** | `/usr/local/hestia/data/templates/web/php-fpm/` | Hestia templates for generating pools |
 | **PHP-FPM INI** | `/etc/php/[VER]/fpm/php.ini` | Web PHP configuration |
@@ -143,8 +144,11 @@ This reference document maps the verified system paths for HestiaCP running on D
 | **Fix Permissions** | `/usr/local/hestia/bin/v-fix-web-permissions` | CMS-aware permission fixer |
 | **Fix Perms Log** | `/var/log/hestia/fix-permissions/` | Permission change logs |
 | **Script Backup Vault** | `/var/backups/hestiacp-useful-tools/` | Centralized `0700` backup vault (max 3 per script, zero `.bak` files in live bin/conf dirs) |
-| **Exim Limit** | `/usr/local/hestia/bin/v-exim-limit` | Email rate limiting |
-| **Sync Backups** | `/usr/local/hestia/bin/v-sync-backups` | Backup synchronization |
+| **Exim Limit** | `/usr/local/hestia/bin/v-add-exim-limit` | Exim attachment size limit & From/HELO anti-spoofing patcher (config: `/etc/hestiacp-exim-limit.conf`, monitor: `/usr/local/hestia/bin/monitor_large_emails.py`) |
+| **Restic Manager** | `/usr/local/hestia/bin/v-restic-manager` | Restic daily snapshot orchestrator, Master Recovery Key enrollment, and TAR exporter |
+| **Fail2Ban Optimizer** | `/usr/local/hestia/bin/v-optimize-fail2ban` | Deploys `/etc/fail2ban/jail.d/99-hestiacp-email-hardening.local` balanced mail jail overrides |
+| **Logrotate Optimizer** | `/usr/local/hestia/bin/v-optimize-logrotate` | Switches `/etc/logrotate.d/apache2` & `/etc/logrotate.d/nginx` to daily rotation (`rotate 14`) |
+| **Nginx .txt No-Cache** | `/usr/local/hestia/bin/v-patch-nginx-txt-nocache` | Removes `txt` from Nginx static `expires max` rules and `PROXY_EXT` (`robots.txt`/`llms.txt`) |
 
 ## 10. Network & System Base
 | Component | Path | Description |

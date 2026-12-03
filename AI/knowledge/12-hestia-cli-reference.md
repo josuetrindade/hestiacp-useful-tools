@@ -1,3 +1,4 @@
+<!-- hestiacp-knowledge: scope=core verified_hestia=1.10.10 -->
 # HestiaCP CLI Commands Reference
 
 ## 1. Verified System Paths (Consult `01-hestia-system-paths.md`)
@@ -10,7 +11,7 @@ Many commands support a `json` argument at the end to output data in JSON format
 **Example:** `sudo -n /usr/local/hestia/bin/v-list-sys-services json`
 
 ## 2. Complete Command List
-This list reflects the verified binaries in `/usr/local/hestia/bin/`.
+This list is synchronized against all 526 core HestiaCP 1.10.10 binaries in `/usr/local/hestia/bin/` plus 18 toolkit commands and hooks marked `**CUSTOM:**`.
 
 ### A
 - `v-acknowledge-user-notification`: Acknowledge a notification.
@@ -29,14 +30,17 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 - `v-add-dns-on-web-alias`: Add DNS record for web alias.
 - `v-add-dns-record`: Add a specific DNS record.
 - `v-add-domain`: Add domain (shortcut).
+- `v-add-exim-limit`: **CUSTOM:** Apply Exim attachment size limit, header From/HELO anti-spoofing, and hourly monitor.
 - `v-add-fastcgi-cache`: Enable Nginx caching.
 - `v-add-firewall-ban`: Manually ban an IP.
 - `v-add-firewall-chain`: Create custom firewall chain.
 - `v-add-firewall-ipset`: Create IP set.
 - `v-add-firewall-rule`: Open/Close a port.
+- `v-add-fs-archive`: Create archive from directory or files (`USER ARCHIVE SOURCE [SOURCE...]`).
 - `v-add-fs-directory`: Create directory.
 - `v-add-fs-file`: Create file.
 - `v-add-letsencrypt-domain`: Issue SSL certificate.
+- `v-add-letsencrypt-host`: Issue Let's Encrypt SSL certificate for host and backend.
 - `v-add-letsencrypt-user`: Issue SSL for control panel.
 - `v-add-mail-account`: Create email address.
 - `v-add-mail-account-alias`: Add email alias.
@@ -56,16 +60,31 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 - `v-add-remote-dns-host`: Add remote DNS server.
 - `v-add-remote-dns-record`: Add remote record.
 - `v-add-sys-api-ip`: Whitelist IP for API.
+- `v-add-sys-cgroups`: Enable cgroup support for users.
+- `v-add-sys-dependencies`: Install panel/system Composer dependencies (`[MODE]`).
+- `v-add-sys-filemanager`: Enable file manager functionality in panel (`[MODE]`).
 - `v-add-sys-firewall`: Enable firewall service.
 - `v-add-sys-ip`: Add system IP.
+- `v-add-sys-mail-dnsbl`: Add mail DNSBL entry (`HOST [RESTART]`).
+- `v-add-sys-pma-restrict`: Restrict phpMyAdmin access to Hestia SSO only (`[mode]`).
+- `v-add-sys-pma-sso`: Enable Single Sign-On for phpMyAdmin (`[mode]`).
 - `v-add-sys-quota`: Enable filesystem quotas.
+- `v-add-sys-roundcube`: Install Roundcube webmail client (`[MODE]`).
 - `v-add-sys-sftp-jail`: Enable chroot for SFTP.
 - `v-add-sys-smtp`: Enable SMTP service.
 - `v-add-sys-smtp-relay`: Configure global SMTP relay.
+- `v-add-sys-snappymail`: Install SnappyMail webmail client (`[MODE]`).
 - `v-add-sys-ssh-jail`: Enable SSH jail.
 - `v-add-sys-web-terminal`: Enable web terminal.
 - `v-add-user`: Create new user.
+- `v-add-user-2fa`: Enable 2FA for an existing user (`USER`).
+- `v-add-user-composer`: Install Composer for a user (`USER`).
+- `v-add-user-notification`: Add a user notification (`USER TOPIC NOTICE [TYPE]`).
+- `v-add-user-package`: Add a user package (`tmpfile PACKAGE [REWRITE]`).
 - `v-add-user-sftp-jail`: Jail a specific user.
+- `v-add-user-sftp-key`: Add a temporary user SFTP key (`USER [TTL]`).
+- `v-add-user-ssh-key`: Add an SSH key for a user (`USER KEY`).
+- `v-add-user-wp-cli`: Install WP-CLI for a user (`USER`).
 - `v-add-web-domain`: Create website.
 - `v-add-web-domain-alias`: Add domain alias.
 - `v-add-web-domain-allow-users`: Allow other users to access domain.
@@ -77,6 +96,7 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 - `v-add-web-domain-ssl`: Add custom SSL cert.
 - `v-add-web-domain-ssl-force`: Force HTTPS.
 - `v-add-web-domain-ssl-hsts`: Enable HSTS.
+- `v-add-web-domain-ssl-preset`: Apply force-SSL preset for a domain (`USER DOMAIN [SSL]`).
 - `v-add-web-domain-stats`: Enable statistics (awstats/webalizer).
 - `v-add-web-domain-stats-user`: Create stats user.
 - `v-add-web-php`: Add PHP version.
@@ -84,10 +104,13 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 ### B
 - `v-backup-user`: Run manual backup.
 - `v-backup-user-config`: Backup only configuration.
+- `v-backup-user-hook`: **CUSTOM:** Organize local user backup archives into `YYYY/MM_MONTH/USER/` with root symlinks.
+- `v-backup-user-notify-hook`: **CUSTOM:** Send multipart HTML notification email with log attachment for single-user backup.
 - `v-backup-user-restic`: Backup via Restic.
 - `v-backup-users`: Backup multiple users.
-- `v-backup-users-custom`: Legacy wrapper from older installs. Do not assume it exists on this server.
+- `v-backup-users-notify-hook`: **CUSTOM:** Send global HTML backup summary and upload batch log to B2 if configured.
 - `v-backup-users-restic`: Backup all users via Restic.
+- `v-backup-users-retention-hook`: **CUSTOM:** Run optional classic `.tar` retention (`v-prune-backups`) after `v-backup-users`.
 
 ### C
 - `v-change-cron-job`: Edit cron job.
@@ -222,7 +245,9 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 - `v-delete-sys-filemanager`: Remove file manager.
 - `v-delete-sys-firewall`: Disable firewall.
 - `v-delete-sys-ip`: Remove IP.
+- `v-delete-sys-mail-dnsbl`: Remove mail DNSBL entry (`HOST [RESTART]`).
 - `v-delete-sys-mail-queue`: Clear mail queue.
+- `v-delete-sys-pma-restrict`: Allow phpMyAdmin normal login form again (`[mode]`).
 - `v-delete-sys-pma-sso`: Disable PMA SSO.
 - `v-delete-sys-quota`: Disable quota.
 - `v-delete-sys-sftp-jail`: Disable SFTP jail.
@@ -231,7 +256,7 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 - `v-delete-sys-snappymail`: Remove snappymail.
 - `v-delete-sys-ssh-jail`: Disable SSH jail.
 - `v-delete-sys-web-terminal`: Disable web term.
-- `v-delete-user`: Delete user account.
+- `v-delete-user`: Delete user account (`USER [RESTART] [BACKUPS]`; optional `BACKUPS` defaults to `no` to keep backups, set `yes` to delete backups too).
 - `v-delete-user-2fa`: Disable 2FA.
 - `v-delete-user-auth-log`: Clear logs.
 - `v-delete-user-backup`: Delete backup file.
@@ -244,6 +269,7 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 - `v-delete-user-sftp-jail`: Unjail user.
 - `v-delete-user-ssh-key`: Remove SSH key.
 - `v-delete-user-stats`: Reset stats.
+- `v-delete-user-wp-cli`: Remove WP-CLI for a user (`USER`).
 - `v-delete-web-domain`: Delete website.
 - `v-delete-web-domain-alias`: Delete alias.
 - `v-delete-web-domain-allow-users`: Revoke access.
@@ -258,14 +284,15 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 - `v-delete-web-domain-ssl-hsts`: Disable HSTS.
 - `v-delete-web-domain-stats`: Disable stats.
 - `v-delete-web-domain-stats-user`: Delete stats user.
-- `v-delete-web-php`: Remove PHP version.
+- `v-delete-web-php`: Remove PHP version (refuses if still used by any web domain or set as default PHP version).
 - `v-download-backup`: Download to tmp.
 - `v-dump-database`: Export DB.
 - `v-dump-site`: Export site.
 
-### E-G
+### E-H
 - `v-export-rrd`: Export RRD data.
 - `v-extract-fs-archive`: Unzip.
+- `v-fix-web-permissions`: **CUSTOM:** Reset `public_html` ownership and permissions (CMS-aware).
 - `v-generate-api-key`: New API key.
 - `v-generate-password-hash`: Hash pass.
 - `v-generate-ssl-cert`: Self-signed cert.
@@ -277,7 +304,8 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 - `v-get-sys-timezones`: List zones.
 - `v-get-user-salt`: Get salt.
 - `v-get-user-value`: Read user val.
-- `v-github-mirror`: **CUSTOM:** Git mirror tool.
+- `v-github-mirror`: **CUSTOM:** Zero-Trust root-staged Git pull mirror tool.
+- `v-harden-server`: **CUSTOM:** 6-pillar server hardening, IPv6 firewall guard, and CrowdSec IPS manager.
 
 ### I-L
 - `v-import-cpanel`: Migration from cPanel.
@@ -314,11 +342,11 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 - `v-list-letsencrypt-user`: LE user details.
 - `v-list-mail-account`: Show email details.
 - `v-list-mail-account-autoreply`: Show auto-reply.
-- `sudo -n /usr/local/hestia/bin/v-list-mail-accounts [user] [domain] json`: List mail accounts for a domain.
+- `v-list-mail-accounts`: List mail accounts for a domain (`USER DOMAIN [FORMAT]`, e.g. `json`).
 - `v-list-mail-domain`: Show domain details.
 - `v-list-mail-domain-dkim`: Show DKIM.
 - `v-list-mail-domain-dkim-dns`: Show DNS records for DKIM.
-- `sudo -n /usr/local/hestia/bin/v-list-mail-domains [user] json`: List mail domains.
+- `v-list-mail-domains`: List mail domains (`USER [FORMAT]`, e.g. `json`).
 - `v-list-mail-domain-ssl`: Show SSL details.
 - `v-list-remote-dns-hosts`: List remote hosts.
 - `v-list-sys-clamd-config`: ClamAV conf.
@@ -336,6 +364,7 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 - `v-list-sys-ip`: IP details.
 - `v-list-sys-ips`: List IPs.
 - `v-list-sys-languages`: Languages.
+- `v-list-sys-mail-dnsbl`: List mail DNSBL config parameters (`[FORMAT]`).
 - `v-list-sys-mail-status`: Mail queue status.
 - `v-list-sys-memory-status`: RAM usage.
 - `v-list-sys-mysql-config`: My.cnf.
@@ -375,6 +404,7 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 - `v-list-user-stats`: User stats.
 - `v-list-web-domain`: Web domain details.
 - `v-list-web-domain-accesslog`: Access log path/content.
+- `v-list-web-domain-backendtpl-all`: List all web domains grouped by backend template and owner (`[FORMAT]`).
 - `v-list-web-domain-errorlog`: Error log path/content.
 - `v-list-web-domains`: List websites.
 - `v-list-web-domain-ssl`: SSL details.
@@ -388,10 +418,15 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 
 ### M-R
 - `v-mail-forward-policy`: **CUSTOM:** Restrict non-admin external mail forwards & Catch-Alls; audit existing redirects (`--status`, `--audit`, `--check`, `--apply`, `--disable`).
+- `v-move-firewall-rule`: Change firewall rule order (`RULE DIRECTION`).
 - `v-move-fs-directory`: Move dir.
 - `v-move-fs-file`: Move file.
 - `v-open-fs-config`: Read config file.
 - `v-open-fs-file`: Read file.
+- `v-optimize-fail2ban`: **CUSTOM:** Balance Dovecot/Exim Fail2Ban thresholds with `.local` precedence (`--status`, `--dry-run`, `--unban`).
+- `v-optimize-logrotate`: **CUSTOM:** Upgrade Apache/Nginx logrotate from weekly to daily (`rotate 14`).
+- `v-patch-nginx-txt-nocache`: **CUSTOM:** Remove `.txt` from Nginx static `expires max` blocks and `PROXY_EXT`.
+- `v-prune-backups`: **CUSTOM:** GFS-style classic `.tar` backup retention engine (`--dry-run`, `--apply`).
 - `v-purge-nginx-cache`: Clear cache.
 - `v-quick-install-app`: Install WP/etc.
 - `v-rebuild-all`: Rebuild everything.
@@ -418,6 +453,7 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 - `v-restart-system`: Reboot.
 - `v-restart-web`: Restart web stack.
 - `v-restart-web-backend`: Restart php-fpm.
+- `v-restic-manager`: **CUSTOM:** Restic daily snapshots, Master Recovery Key enrollment, and TAR export (`--init-master-key`, `--enroll`, `--run-daily`, `--status`, `--export-tar`, `--dump-tar`).
 - `v-restore-cron-job`: Restore cron.
 - `v-restore-cron-job-restic`: Restore cron (restic).
 - `v-restore-database`: Restore DB.
@@ -447,6 +483,7 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 - `v-search-fs-object`: Find file.
 - `v-search-object`: Global search.
 - `v-search-user-object`: User search.
+- `v-security-audit`: **CUSTOM:** 4-layer security audit suite (`--system`, `--backend`, `--frontend`, `--pentest`, `--all`).
 - `v-start-service`: Start service.
 - `v-stop-firewall`: Stop firewall.
 - `v-stop-service`: Stop service.
@@ -509,7 +546,17 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 - `v-update-sys-ip-counters`: Update IP stats.
 - `v-update-sys-queue`: Process queue.
 - `v-update-sys-rrd`: Update graphs.
-- `v-update-sys-rrd-*`: Update specific graph (apache2, ftp, httpd, la, mail, mem, mysql, net, nginx, pgsql, ssh).
+- `v-update-sys-rrd-apache2`: Update Apache2 RRD graph (`PERIOD`).
+- `v-update-sys-rrd-ftp`: Update FTP RRD graph (`PERIOD`).
+- `v-update-sys-rrd-httpd`: Update HTTPD RRD graph (`PERIOD`).
+- `v-update-sys-rrd-la`: Update load average RRD graph (`PERIOD`).
+- `v-update-sys-rrd-mail`: Update mail RRD graph (`PERIOD`).
+- `v-update-sys-rrd-mem`: Update memory RRD graph (`PERIOD`).
+- `v-update-sys-rrd-mysql`: Update MySQL RRD graph (`PERIOD`).
+- `v-update-sys-rrd-net`: Update network RRD graph (`PERIOD`).
+- `v-update-sys-rrd-nginx`: Update Nginx RRD graph (`PERIOD`).
+- `v-update-sys-rrd-pgsql`: Update PostgreSQL RRD graph (`PERIOD`).
+- `v-update-sys-rrd-ssh`: Update SSH RRD graph (`PERIOD`).
 - `v-update-user-backup-exclusions`: Update excludes.
 - `v-update-user-cgroup`: Update cgroups.
 - `v-update-user-counters`: Update counters.
@@ -526,3 +573,4 @@ This list reflects the verified binaries in `/usr/local/hestia/bin/`.
 - `v-update-web-domain-traff`: Recalc site traffic.
 - `v-update-web-templates`: Update web tpls.
 - `v-update-white-label-logo`: Update logo.
+- `v-verify-backups`: **CUSTOM:** Verify remote B2/rclone or local `.tar` archives and daily Restic snapshots.

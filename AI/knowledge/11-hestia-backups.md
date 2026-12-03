@@ -1,8 +1,9 @@
+<!-- hestiacp-knowledge: scope=core verified_hestia=1.10.10 -->
 # HestiaCP Backup & Restore Guide
 
 ## 1. Current Backup Architecture
 
-This server does **not** use the old `v-backup-users-custom` wrapper as the default assumption.
+This server does **not** use the legacy Arch v1 custom backup wrapper as the default assumption.
 
 The current architecture supports both classic `.tar` backups and hybrid Restic + `.tar` deployments:
 - native Hestia `v-backup-users` (weekly or monthly `.tar` archives)
@@ -22,7 +23,7 @@ This means you must verify the live machine before concluding how backups are st
 | **Single User Backup** | `/usr/local/hestia/bin/v-backup-user` |
 | **Restore Command** | `/usr/local/hestia/bin/v-restore-user` |
 | **Backup Host Listing** | `/usr/local/hestia/bin/v-list-backup-host TYPE` (TYPE = `b2`, `sftp`, `ftp`) |
-| **Local Root** | `/backup` (may be empty when using remote-only backends — this is normal) |
+| **Local Root** | `/backup` (may be empty when using remote-only backends; this is normal) |
 | **Panel/System Backup Log** | `/var/log/hestia/backup.log` |
 | **Global Batch Log** | `/usr/local/hestia/log/backup.log` |
 | **Organization Hook** | `/usr/local/hestia/bin/v-backup-user-hook` |
@@ -31,8 +32,8 @@ This means you must verify the live machine before concluding how backups are st
 | **Retention Config** | `/etc/hestiacp-backup-retention.conf` |
 | **Restic & Master Key Manager** | `/usr/local/hestia/bin/v-restic-manager` |
 | **Restic Host Config** | `/usr/local/hestia/conf/restic.conf` (`0660 root:root`) |
-| **Restic Master Recovery Key** | `/etc/hestiacp-restic-master.key` (`0400 root:root` — NEVER read or expose in logs/prompts) |
-| **Restic Per-User Keys** | `/usr/local/hestia/data/users/<user>/restic.conf` (`0600 root:root` — NEVER expose) |
+| **Restic Master Recovery Key** | `/etc/hestiacp-restic-master.key` (`0400 root:root`: NEVER read or expose in logs/prompts) |
+| **Restic Per-User Keys** | `/usr/local/hestia/data/users/<user>/restic.conf` (`0600 root:root`: NEVER expose) |
 | **Restic Daily Cron Log** | `/var/log/hestia/restic-daily.log` |
 | **Backup Verifier** | `/usr/local/hestia/bin/v-verify-backups` |
 | **Backup Verify Status** | `/var/log/hestia/backup-verify.status` |
@@ -63,7 +64,7 @@ When the user asks whether backups are healthy, run this set first:
 
 ```bash
 sudo -n date -u +"%Y-%m-%d %H:%M UTC"
-sudo -n grep -nEi "backup|v-backup" /var/spool/cron/crontabs/hestiaweb
+sudo -n grep -nEi "backup|v-backup-user" /var/spool/cron/crontabs/hestiaweb
 sudo -n /usr/local/hestia/bin/v-list-backup-host b2 2>/dev/null || sudo -n /usr/local/hestia/bin/v-list-backup-host sftp 2>/dev/null || echo "No remote host configured"
 sudo -n ls -l /usr/local/hestia/bin/v-backup-user-hook /usr/local/hestia/bin/v-backup-users-notify-hook /usr/local/hestia/bin/v-prune-backups /usr/local/hestia/bin/v-verify-backups 2>/dev/null
 sudo -n /usr/local/hestia/bin/v-verify-backups 2>/dev/null || sudo -n cat /var/log/hestia/backup-verify.status 2>/dev/null
@@ -73,12 +74,12 @@ sudo -n grep -E "SUMMARY|Upload to B2|Upload global|Size:|Runtime:" /usr/local/h
 sudo -n tail -n 60 /var/log/hestia/backup.log 2>/dev/null
 ```
 
-> **Note:** `v-list-backup-host` requires the TYPE argument (`b2`, `sftp`, `ftp`). Without it, the command returns "Usage..." which is NOT an error — it means the argument was missing.
+> **Note:** `v-list-backup-host` requires the TYPE argument (`b2`, `sftp`, `ftp`). Without it, the command returns "Usage..." which is NOT an error; it means the argument was missing.
 
 Interpretation rules:
 - use exact absolute dates in the answer
 - inspect `tar_schedule=` and `restic_enabled=` in `/var/log/hestia/backup-verify.status` before judging backup age:
-  - when `tar_schedule=monthly` (`30 03 1 * *`), `.tar` archives are healthy up to `35` days old (`tar_max_age_days=35`) — do NOT falsely flag a 10–30 day old monthly `.tar` archive as a missed weekly backup!
+  - when `tar_schedule=monthly` (`30 03 1 * *`), `.tar` archives are healthy up to `35` days old (`tar_max_age_days=35`); do NOT falsely flag a 10 to 30 day old monthly `.tar` archive as a missed weekly backup!
   - when `tar_schedule=weekly`, `.tar` archives are healthy up to `8` days old
   - when `restic_enabled=yes`, daily Restic snapshots must be `<= 36` hours old (`restic_verified_users == active_users` and `restic_failed_users=0`)
 - Evaluate TAR and Restic freshness separately: a recent TAR upload must not conceal an old daily Restic snapshot.
@@ -86,7 +87,7 @@ Interpretation rules:
 
 ### Restic & Secondary Recovery Password Operations (`v-restic-manager`)
 
-- Check Restic configuration, Master Key presence, and per-user repository status (safe — never prints keys):
+- Check Restic configuration, Master Key presence, and per-user repository status (safe: never prints keys):
   ```bash
   sudo -n /usr/local/hestia/bin/v-restic-manager --status
   ```
@@ -94,7 +95,7 @@ Interpretation rules:
   ```bash
   sudo -n /usr/local/hestia/bin/v-restic-manager --run-daily
   ```
-- Granular or full Restic restore (confirm with the user first — restores overwrite live data):
+- Granular or full Restic restore (confirm with the user first: restores overwrite live data):
   ```bash
   sudo -n /usr/local/hestia/bin/v-list-user-backups-restic <user>
   sudo -n /usr/local/hestia/bin/v-restore-user-restic <user> <snapshot_id>
@@ -168,11 +169,18 @@ sudo -n tail -n 80 /var/log/hestia/backup.log 2>/dev/null
 
 ### Tar errors and upload evidence
 
-Do not classify an archive as restorable merely because an upload log exists. Record the archive command exit status and full relevant diagnostics, then verify expected contents and restoreability in an isolated recovery check. GNU tar distinguishes successful completion, changed files and fatal errors; a changed-file archive may be inconsistent. Unresolved errors must stay unresolved in the health report. [GNU tar exit status reference](https://www.gnu.org/software/tar/manual/html_section/Synopsis.html).
+Do not classify an archive as restorable merely because an upload log exists. Record the archive command exit status and full relevant diagnostics, then verify expected contents and restoreability in an isolated recovery check. GNU tar distinguishes successful completion (exit `0`), changed files (exit `1`), and fatal errors (exit `2`); a changed-file archive may be inconsistent. Unresolved errors must stay unresolved in the health report. [GNU tar exit status reference](https://www.gnu.org/software/tar/manual/html_section/Synopsis.html).
+
+Generic cosmetic vs. actionable `tar` warning classification:
+- **Usually cosmetic (ephemeral churn on live sites):**
+  - `Cannot stat: No such file or directory`: Transient cache, session, or temporary file deleted between directory scan and read. Inspect the path; if limited to cache/session/tmp directories, treat as non-fatal noise, while verifying no core application path is missing.
+  - `file changed as we read it`: Active file (such as an access log, cache, or queue file) was modified while `tar` read it (exit `1`). The archive still completes, though that single file inside the archive may be inconsistent.
+- **Requires investigation (`Exiting with failure status due to previous errors`):**
+  - GNU `tar` prints this summary on exit `2` whenever an earlier error prevented complete archiving. Inspect the preceding lines: if caused by permission errors, I/O errors, disk-full (`No space left on device`), or failed database dumps, treat the backup as failed and unresolved. Even if preceded only by `Cannot stat` on transient files, verify archive readability (`tar -tf`) and contents before assuming the archive is usable.
 
 ### Empty `/backup/` directory
 
-When `BACKUP_SYSTEM` is set to a remote-only backend (e.g., `b2` without `local`), the post-backup hook uploads the tarball and then cleans up the local copy. The `/backup/` directory being empty is **normal and expected** — it does NOT mean backups have failed.
+When `BACKUP_SYSTEM` is set to a remote-only backend (e.g., `b2` without `local`), the post-backup hook uploads the tarball and then cleans up the local copy. The `/backup/` directory being empty is **normal and expected**; it does NOT mean backups have failed.
 
 ### Single-user retry & Backblaze B2 CLI v4 syntax
 
@@ -185,9 +193,12 @@ When `BACKUP_SYSTEM` is set to a remote-only backend (e.g., `b2` without `local`
 
 ### Check whether the batch is stuck
 
+Inspect HestiaCP's task queue directory (`/usr/local/hestia/data/queue/`, which holds `.pipe` files processed by `v-update-sys-queue`) and active backup processes:
+
 ```bash
-sudo -n /usr/local/hestia/bin/v-list-sys-queue
-sudo -n ps aux | grep "v-backup" | grep -v grep
+sudo -n ls -la /usr/local/hestia/data/queue/
+sudo -n cat /usr/local/hestia/data/queue/backup.pipe 2>/dev/null
+sudo -n ps aux | grep -E "v-backup-user|v-update-sys-queue" | grep -v grep
 ```
 
 ### Clear a stale lock only if you already proved it is stuck

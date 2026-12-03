@@ -392,12 +392,16 @@ do_run_daily() {
     done
 
     local verify_rc=0
-    if [ -x "$BIN/v-verify-backups" ]; then
-        if [ "$HESTIA" = "/usr/local/hestia" ] && [ -f /root/.b2_account_info ]; then
-            B2_ACCOUNT_INFO=/root/.b2_account_info "$BIN/v-verify-backups" --status-file="$VERIFY_STATUS_FILE" --quiet 9>&- || verify_rc=$?
-        else
-            "$BIN/v-verify-backups" --status-file="$VERIFY_STATUS_FILE" --quiet 9>&- || verify_rc=$?
-        fi
+    if [ ! -e "$BIN/v-verify-backups" ]; then
+        echo "$(date '+%F %T') [ERROR] Verification command missing: $BIN/v-verify-backups" >&2
+        verify_rc=127
+    elif [ ! -x "$BIN/v-verify-backups" ]; then
+        echo "$(date '+%F %T') [ERROR] Verification command is not executable: $BIN/v-verify-backups" >&2
+        verify_rc=126
+    elif [ "$HESTIA" = "/usr/local/hestia" ] && [ -f /root/.b2_account_info ]; then
+        B2_ACCOUNT_INFO=/root/.b2_account_info "$BIN/v-verify-backups" --status-file="$VERIFY_STATUS_FILE" --quiet 9>&- || verify_rc=$?
+    else
+        "$BIN/v-verify-backups" --status-file="$VERIFY_STATUS_FILE" --quiet 9>&- || verify_rc=$?
     fi
 
     if [ "${#fail_users[@]}" -gt 0 ] || [ "$verify_rc" -ne 0 ]; then

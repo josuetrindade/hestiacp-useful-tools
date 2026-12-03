@@ -1,6 +1,7 @@
+<!-- hestiacp-knowledge: scope=toolkit verified_hestia=1.10.10 -->
 # HestiaCP Custom Tools - Extended Reference
 
-This document covers custom tools from `hestiacp-useful-tools` that are deployed alongside HestiaCP but are NOT yet included in `01-hestia-system-paths.md` §9. These tools should be registered with `v-log-action` and installed as root-owned (`0755 root:root`) binaries in `/usr/local/hestia/bin/`.
+This document covers custom tools from `hestiacp-useful-tools` that are deployed alongside HestiaCP (summarized in `01-hestia-system-paths.md` §9). These tools should be registered with `v-log-action` and installed as root-owned (`0755 root:root`) binaries in `/usr/local/hestia/bin/`.
 
 ## v-fix-web-permissions
 
@@ -77,10 +78,24 @@ v-security-audit --backend johndoe example.com      # Single domain
 v-security-audit --frontend https://example.com     # External scan
 v-security-audit --pentest https://example.com      # Offensive self-attack
 v-security-audit --all                              # Full audit (all 4 layers)
-v-security-audit --all --json --quiet               # JSON output, only failures
+v-security-audit --all --json --quiet               # JSON output, only FAIL/CRITICAL
 v-security-audit --all --html                       # HTML dashboard report
-v-security-audit --all --email                      # Email report to admin
+v-security-audit --all --md                         # Markdown report
+v-security-audit --all --email                      # Email report to admin (or --email addr)
+v-security-audit --system --verbose --no-color      # Show PASS checks, disable ANSI colors
+v-security-audit --all --skip-ssl --skip-malware    # Skip SSL/TLS or PHP malware scan
 ```
+
+### Flags
+
+| Flag | Description |
+| :--- | :--- |
+| `--json` / `--html` / `--md` | Output report as JSON, HTML, or Markdown |
+| `--email [ADDR]` | Email report to auto-detected admin or explicit address |
+| `--quiet` / `--verbose` | `--quiet`: show only FAIL/CRITICAL; `--verbose`: show all checks including PASS |
+| `--no-color` | Disable ANSI color output |
+| `--skip-ssl` | Skip SSL/TLS checks |
+| `--skip-malware` | Skip PHP malware signature scan |
 
 ### Module Architecture
 
@@ -143,9 +158,14 @@ All paths align with `01-hestia-system-paths.md`:
 ### Usage
 
 ```bash
-v-harden-server --status          # Check all 6 pillars (Kernel, SSH, PHP, Fail2Ban, IPv6 Guard, CrowdSec)
+v-harden-server                   # Apply Pillars 1-5 (same as --apply)
+v-harden-server --apply           # Apply Pillars 1-5 (Kernel, APT, safe SSH, IPv6 Guard, WP/RC Fail2Ban)
+v-harden-server --crowdsec        # Install & configure Pillar 6 (CrowdSec IPS + nftables bouncer)
 v-harden-server --all             # Apply all 6 hardening pillars idempotently
-v-harden-server --cron-heal       # Daily post-update heal (IPv6 firewall mirror, Fail2Ban & CrowdSec SSH rule)
+v-harden-server --status          # Read-only audit of all 6 pillars
+v-harden-server --dry-run         # Preview planned changes without modifying files
+v-harden-server --cron-heal       # Quiet post-update sync (IPv6, Fail2Ban desync, Nginx hardening, CrowdSec SSH)
+v-harden-server --whitelist CIDR  # Whitelist IP/CIDR in CrowdSec (hestia_trusted) & Fail2Ban (99-custom-whitelist.local)
 v-harden-server --unban <IP>      # Unban an IP across CrowdSec, HestiaCP firewall, and all Fail2Ban jails
 ```
 
@@ -208,3 +228,66 @@ v-mail-forward-policy --disable             # Remove hooks, helpers, and standal
 - **Preserving existing exceptions:** Non-admin mailbox edits compute newly added targets against `$data[$v_account]["FWD"]`; pre-existing admin-configured external forwards can be kept or removed while adding new external targets is blocked.
 - **Quota hardening (`MAIL_DOMAINS`):** HestiaCP's `v-add-mail-domain` does not verify public DNS/MX ownership. Set non-admin `MAIL_DOMAINS` quotas to match each account's real domain count (never `unlimited`) so a user cannot temporarily add `gmail.com`, create a forward, and delete the domain.
 - **Monitoring & APT safety:** `v-security-audit --system` reports active external account forwards, Catch-All redirects, `~/.forward` files, and Dovecot Sieve redirect rules as check `S67` (skipping suspended users/domains and symlinks). Core PHP hook updates follow `scripts/lib/version-gate.sh` (holding automatically during untested HestiaCP APT upgrades) and preserve native `hst_validate_mail_forward_policy` helpers on `HestiaCP 1.11.0+` upgrades while removing obsolete `mail-forward-policy-ui.php`.
+
+---
+
+## v-add-exim-limit
+
+Configures Exim4 attachment size enforcement and header `From:` / HELO anti-spoofing rules in `/etc/exim4/exim4.conf.template`, backed up to `/var/backups/hestiacp-useful-tools/` and validated with `update-exim4.conf` + `/usr/sbin/exim4 -bV` (with automatic rollback on error) before restarting `exim4`.
+
+| Component | Path | Description |
+| :--- | :--- | :--- |
+| **CLI Script** | `/usr/local/hestia/bin/v-add-exim-limit` | Applies/updates `acl_check_data:` rules and repairs upstream `#5798` brace bug |
+| **Monitor Helper** | `/usr/local/hestia/bin/monitor_large_emails.py` | Tails `/var/log/exim4/mainlog` hourly and emails admin on rejections (`--test` supported) |
+| **Config** | `/etc/hestiacp-exim-limit.conf` | `MAX_MESSAGE_SIZE_MB` (default `25`), `LIMIT_OUTGOING_ONLY` (`TRUE`), `BLOCK_HEADER_FROM_SPOOF` (`TRUE`) |
+| **Cron** | `/etc/cron.d/exim-large-monitor` | Hourly root cron running `monitor_large_emails.py` |
+
+Re-run `v-add-exim-limit` after editing `/etc/hestiacp-exim-limit.conf`. Outbound IPs of legitimate external ESPs sending into local mailboxes with a local `From:` domain should be listed in `/etc/exim4/white-blocks.conf`.
+
+---
+
+## v-optimize-fail2ban
+
+Balances Fail2Ban email jail thresholds (`dovecot-iptables` and `exim-iptables`) by writing `/etc/fail2ban/jail.d/99-hestiacp-email-hardening.local` (`maxretry = 5`, `findtime = 600`, `bantime = 7200`), taking `.local` precedence over `/etc/fail2ban/jail.local` across HestiaCP updates and removing legacy `.conf` overrides.
+
+```bash
+v-optimize-fail2ban              # Apply configuration and reload Fail2Ban
+v-optimize-fail2ban --status     # Inspect live maxretry, findtime, bantime, and ban counts
+v-optimize-fail2ban --dry-run    # Preview target .local configuration without writing
+v-optimize-fail2ban --unban <IP> # Unban an IP across dovecot-iptables, exim-iptables, and recidive
+```
+
+---
+
+## v-optimize-logrotate
+
+Upgrades `/etc/logrotate.d/apache2` and `/etc/logrotate.d/nginx` from `weekly` (`rotate 4`) to `daily` (`rotate 14`, `compress`, `delaycompress`), backing up originals to `/var/backups/hestiacp-useful-tools/logrotate-optimize/` and validating with `logrotate -d` before forcing an immediate rotation.
+
+```bash
+v-optimize-logrotate             # Apply daily/rotate-14 configs and run logrotate -f
+v-optimize-logrotate --dry-run   # Show current logrotate state and planned changes only
+v-optimize-logrotate --no-force  # Apply configs without forcing immediate rotation
+```
+
+---
+
+## v-patch-nginx-txt-nocache
+
+Prevents Nginx from serving `.txt` files (`robots.txt`, `llms.txt`, `ads.txt`, `security.txt`) with `expires max` long-term caching. Strips `|txt|` from `/usr/local/hestia/data/templates/web/nginx/*.{tpl,stpl}` and `nginx/php-fpm/*.{tpl,stpl}`, active `/home/*/conf/web/*/nginx*.conf` files (reloading Nginx only if `nginx -t` passes), and `PROXY_EXT` / `default_extensions` in `data/users/*/web.conf`, `v-add-web-domain`, `v-add-web-domain-proxy`, `v-change-web-domain-proxy-tpl`, and `edit_web.php`. Version-gated and persisted across HestiaCP APT updates via `/etc/apt/apt.conf.d/99hestia-custom-patches`.
+
+```bash
+v-patch-nginx-txt-nocache        # Patch templates, active domain configs, and PROXY_EXT definitions
+```
+
+---
+
+## Backup Hooks (`backup-core-patches`)
+
+Installed as `0755 root:root` binaries in `/usr/local/hestia/bin/` by `scripts/backup-core-patches/install.sh` and invoked by patched `v-backup-user` / `v-backup-users`:
+
+| Hook | Arguments / Config | Function |
+| :--- | :--- | :--- |
+| `v-backup-user-hook` | `USER TARBALL` | Organizes local `.tar` and log into `/backup/YYYY/MM_MONTH/USER/` with root `/backup/` symlinks; cleans orphaned logs in remote-only mode |
+| `v-backup-user-notify-hook` | `USER SUBJ ADMIN_EMAIL NOTIFY LOG_FILE` | Sends multipart HTML single-user backup email with status (`SUCCESS`, `WARNING`, `FAILED`) and log attachment |
+| `v-backup-users-notify-hook` | `/usr/local/hestia/log/backup.log` | Compiles global daily/batch HTML backup report and uploads the batch log to B2 when configured |
+| `v-backup-users-retention-hook` | `/etc/hestiacp-backup-retention.conf` | Executes `v-prune-backups --dry-run` or `--apply` after `v-backup-users` when `RETENTION_ENABLED="TRUE"` and `RETENTION_AUTO_RUN="TRUE"`, logging to `/usr/local/hestia/log/backup-retention.log` |

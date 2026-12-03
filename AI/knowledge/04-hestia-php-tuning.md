@@ -1,3 +1,4 @@
+<!-- hestiacp-knowledge: scope=core verified_hestia=1.10.10 -->
 # PHP-FPM Performance Tuning Guide
 
 ## 1. Verified System Paths (Consult `01-hestia-system-paths.md`)
@@ -19,7 +20,7 @@ Check active PHP processes and memory usage:
 sudo -n ps aux | grep "php-fpm: pool" | awk '{print $12}' | sort | uniq -c | sort -nr
 
 # Check RAM usage per process (Average)
-sudo -n ps --no-headers -o "rss,cmd" -C php-fpm8.2 | awk '{ sum+=$1 } END { printf ("%d%s\n", sum/NR/1024,"Mb") }'
+sudo -n ps --no-headers -o "rss,cmd" -C php-fpm8.4 | awk '{ sum+=$1 } END { printf ("%d%s\n", sum/NR/1024,"Mb") }'
 ```
 
 ### B. Log Analysis (The "Why")
@@ -36,8 +37,8 @@ sudo -n grep -E "timed out|recv\(\) failed" /var/log/nginx/domains/*.error.log |
 ### C. Identifying OOM Kills (Out of Memory)
 If PHP processes disappear or the service restarts, the OS might be killing them to save RAM.
 ```bash
-sudo -n grep -i "killed process" /var/log/syslog | grep php
-dmesg | grep -i "oom-killer"
+sudo -n journalctl -k --no-pager | grep -iE "oom-killer|killed process" | grep -i php
+sudo -n journalctl --since "24 hours ago" --no-pager | grep -iE "killed process|out of memory"
 ```
 
 ### D. Slow Log Analysis (Find the bad script)
@@ -72,9 +73,10 @@ If your logs say `server reached pm.max_children setting`, you need more workers
     *   **Medium Traffic:** 10-20
     *   **High Traffic:** 30-50 (Ensure you have RAM! ~60MB per worker)
     *   *Formula:* `(Total RAM - 2GB) / 60MB = Max Total Workers`
-4.  **Restart PHP-FPM:**
+4.  **Test Config and Restart PHP-FPM:**
+    HestiaCP 1.10.10 supports PHP versions up to `8.6` and runs a PHP-FPM configuration test (`php-fpm[VER] -t`) inside `v-restart-web-backend` before restarting so one broken pool does not take down all pools or block other PHP versions.
     ```bash
-    sudo -n systemctl restart php[VER]-fpm
+    sudo -n php-fpm[VER] -t && sudo -n systemctl restart php[VER]-fpm
     ```
 
 ### B. Creating a Custom Template (Permanent Fix)
@@ -96,20 +98,28 @@ Editing the pool file directly works, but Hestia might overwrite it on rebuild. 
 Use this for `memory_limit`, `upload_max_filesize`, etc.
 
 **Commands (using sed for quick edits):**
-Replace `8.2` with the correct PHP version.
+Replace `8.4` with the target PHP version (e.g. `8.3` or `8.4`).
 
 ```bash
 # Check current config
-sudo -n grep -E "memory_limit|max_execution_time|upload_max_filesize" /etc/php/8.2/fpm/php.ini
+sudo -n grep -E "memory_limit|max_execution_time|upload_max_filesize" /etc/php/8.4/fpm/php.ini
 
 # Increase Memory Limit to 512MB
-sudo -n sed -i "s/memory_limit = .*/memory_limit = 512M/" /etc/php/8.2/fpm/php.ini
+sudo -n sed -i "s/memory_limit = .*/memory_limit = 512M/" /etc/php/8.4/fpm/php.ini
 
 # Increase Upload Size to 64M
-sudo -n sed -i "s/upload_max_filesize = .*/upload_max_filesize = 64M/" /etc/php/8.2/fpm/php.ini
-sudo -n sed -i "s/post_max_size = .*/post_max_size = 64M/" /etc/php/8.2/fpm/php.ini
+sudo -n sed -i "s/upload_max_filesize = .*/upload_max_filesize = 64M/" /etc/php/8.4/fpm/php.ini
+sudo -n sed -i "s/post_max_size = .*/post_max_size = 64M/" /etc/php/8.4/fpm/php.ini
 
-# Restart PHP-FPM
-sudo -n systemctl restart php8.2-fpm
+# Validate and restart PHP-FPM
+sudo -n php-fpm8.4 -t && sudo -n systemctl restart php8.4-fpm
 ```
+
+## 5. Triage: PHP-FPM Saturation vs. WordPress Login/XML-RPC Attacks
+Before raising `pm.max_children` for a slow or 502/504 WordPress site, verify whether workers are exhausted by real visitors or by bot floods targeting `wp-login.php` and `xmlrpc.php`:
+```bash
+sudo -n tail -n 200 /var/log/nginx/domains/[DOMAIN].log | grep -E "POST /(wp-login|xmlrpc)\.php"
+```
+- **If `POST /wp-login.php` or `POST /xmlrpc.php` dominates:** Do not raise `pm.max_children` (that only gives bots more PHP workers and exhausts RAM). Mitigate at the edge via Fail2Ban (`wordpress-xmlrpc` filter/jail) and CrowdSec (`v-harden-server --crowdsec`).
+- **If traffic is legitimate:** Tune `pm.max_children` via a custom PHP-FPM template within available RAM and inspect the pool slow log.
 

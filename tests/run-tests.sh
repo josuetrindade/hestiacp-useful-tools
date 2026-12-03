@@ -9,6 +9,11 @@
 
 set -uo pipefail
 
+if [ "${EUID:-$(id -u)}" -eq 0 ]; then
+    echo "ERROR: Refusing to run tests/run-tests.sh as root (UID 0). Run as an unprivileged user." >&2
+    exit 1
+fi
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PASS_COUNT=0
 FAIL_COUNT=0
@@ -31,7 +36,7 @@ echo "================================================================="
 # 1. Bash Syntax Check (bash -n)
 # -----------------------------------------------------------------------------
 echo ""
-echo "[1/6] Checking Bash syntax across all shell scripts..."
+echo "[1/7] Checking Bash syntax across all shell scripts..."
 syntax_errors=0
 while IFS= read -r -d '' sh_file; do
     if head -n 1 "$sh_file" 2>/dev/null | grep -qE '^#!.*(ba)?sh'; then
@@ -50,7 +55,7 @@ fi
 # 2. Fail2Ban <-> iptables Partial Drift (>20%) Detection in v-harden-server
 # -----------------------------------------------------------------------------
 echo ""
-echo "[2/6] Testing Fail2Ban <-> iptables drift detection (check_f2b_desync_count)..."
+echo "[2/7] Testing Fail2Ban <-> iptables drift detection (check_f2b_desync_count)..."
 
 SAND_BASE="${TMPDIR:-/tmp}"
 for cand_dir in /run /dev/shm "${TMPDIR:-/tmp}" /tmp; do
@@ -136,7 +141,7 @@ fi
 # 3. Post-Reboot banlist.conf Stale Entry Healing (heal_f2b_desync)
 # -----------------------------------------------------------------------------
 echo ""
-echo "[3/6] Testing post-reboot banlist.conf <-> iptables healing..."
+echo "[3/7] Testing post-reboot banlist.conf <-> iptables healing..."
 
 HEAL_FN_SCRIPT="$SAND_DIR/heal_fn.sh"
 sed -n '/^heal_f2b_desync()/,/^}/p' "$REPO_ROOT/scripts/server-hardening/v-harden-server" > "$HEAL_FN_SCRIPT"
@@ -205,7 +210,7 @@ fi
 # 4. Web Log Hygiene (B61 0-byte debug.log & B40 world-readable *.log files)
 # -----------------------------------------------------------------------------
 echo ""
-echo "[4/6] Testing web log permission & debug.log hygiene (B40 / B61)..."
+echo "[4/7] Testing web log permission & debug.log hygiene (B40 / B61)..."
 
 WEB_FN_SCRIPT="$SAND_DIR/web_log_hygiene.sh"
 sed -n '/^sanitize_tenant_web_logs()/,/^}/p' "$REPO_ROOT/scripts/server-hardening/v-harden-server" > "$WEB_FN_SCRIPT"
@@ -389,6 +394,11 @@ echo "userpass32chars" > "$RM_DIR/hestia/data/users/\$u/restic.conf"
 chmod 644 "$RM_DIR/hestia/data/users/\$u/restic.conf"
 exit 0
 EOF
+cat > "$RM_DIR/hestia/bin/v-verify-backups" << EOF
+#!/bin/bash
+echo "\$*" >> "$RM_DIR/verify_calls.log"
+exit "\${MOCK_VERIFY_RC:-0}"
+EOF
 cat > "$RM_DIR/bin/restic" << EOF
 #!/bin/bash
 echo "\$*" >> "$RM_DIR/restic_calls.log"
@@ -405,7 +415,7 @@ if echo "\$*" | grep -q "key add"; then
 fi
 exit 0
 EOF
-chmod +x "$RM_DIR/hestia/bin/v-list-sys-users" "$RM_DIR/hestia/bin/v-backup-user-restic" "$RM_DIR/bin/restic"
+chmod +x "$RM_DIR/hestia/bin/v-list-sys-users" "$RM_DIR/hestia/bin/v-backup-user-restic" "$RM_DIR/hestia/bin/v-verify-backups" "$RM_DIR/bin/restic"
 
 RESTIC_MANAGER_ALLOW_NONROOT=1 RESTIC_MASTER_KEY_FILE="$RM_DIR/master.key" bash "$REPO_ROOT/scripts/backup-core-patches/bin/v-restic-manager" --init-master-key >/dev/null 2>&1
 mk_first="$(cat "$RM_DIR/master.key" 2>/dev/null || true)"
@@ -421,13 +431,41 @@ fi
 rm_daily_out=$(PATH="$RM_DIR/bin:$PATH" HESTIA="$RM_DIR/hestia" HESTIA_HOME_ROOT="$RM_DIR/home" RESTIC_MANAGER_ALLOW_NONROOT=1 RESTIC_MASTER_KEY_FILE="$RM_DIR/master.key" RESTIC_LOCK_FILE="$RM_DIR/restic.lock" RESTIC_VERIFY_STATUS_FILE="$RM_DIR/verify.status" bash "$REPO_ROOT/scripts/backup-core-patches/bin/v-restic-manager" --run-daily 2>&1)
 rm_daily_rc=$?
 if [ "$rm_daily_rc" -eq 0 ] && \
+   [ -s "$RM_DIR/verify_calls.log" ] && \
    [ ! -e "$RM_DIR/home/bob/backup" ] && \
    [ -f "$RM_DIR/enrolled.flag" ] && \
    grep -q "^BACKUPS_INCREMENTAL='yes'" "$RM_DIR/hestia/data/packages/default.pkg" && \
    grep -q "^BACKUPS_INCREMENTAL='yes'" "$RM_DIR/hestia/data/users/bob/user.conf"; then
-    pass "v-restic-manager --run-daily enables BACKUPS_INCREMENTAL, enrolls Master Key, and removes /home/<user>/backup staging dir"
+    pass "v-restic-manager --run-daily runs v-verify-backups, enables BACKUPS_INCREMENTAL, enrolls Master Key, and removes /home/<user>/backup staging dir"
 else
     fail "v-restic-manager --run-daily failed (rc=$rm_daily_rc): $rm_daily_out"
+fi
+
+rm_verify_fail_out=$(MOCK_VERIFY_RC=2 PATH="$RM_DIR/bin:$PATH" HESTIA="$RM_DIR/hestia" HESTIA_HOME_ROOT="$RM_DIR/home" RESTIC_MANAGER_ALLOW_NONROOT=1 RESTIC_MASTER_KEY_FILE="$RM_DIR/master.key" RESTIC_LOCK_FILE="$RM_DIR/restic.lock" RESTIC_VERIFY_STATUS_FILE="$RM_DIR/verify.status" bash "$REPO_ROOT/scripts/backup-core-patches/bin/v-restic-manager" --run-daily 2>&1)
+rm_verify_fail_rc=$?
+if [ "$rm_verify_fail_rc" -ne 0 ] && printf '%s' "$rm_verify_fail_out" | grep -q 'verify_rc=2' && ! printf '%s' "$rm_verify_fail_out" | grep -q '\[SUCCESS\]'; then
+    pass "v-restic-manager --run-daily fails when v-verify-backups returns an error"
+else
+    fail "v-restic-manager --run-daily accepted failed v-verify-backups (rc=$rm_verify_fail_rc): $rm_verify_fail_out"
+fi
+
+printf 'not executable\n' > "$RM_DIR/hestia/bin/v-verify-backups"
+chmod 0644 "$RM_DIR/hestia/bin/v-verify-backups"
+rm_verify_noexec_out=$(PATH="$RM_DIR/bin:$PATH" HESTIA="$RM_DIR/hestia" HESTIA_HOME_ROOT="$RM_DIR/home" RESTIC_MANAGER_ALLOW_NONROOT=1 RESTIC_MASTER_KEY_FILE="$RM_DIR/master.key" RESTIC_LOCK_FILE="$RM_DIR/restic.lock" RESTIC_VERIFY_STATUS_FILE="$RM_DIR/verify.status" bash "$REPO_ROOT/scripts/backup-core-patches/bin/v-restic-manager" --run-daily 2>&1)
+rm_verify_noexec_rc=$?
+if [ "$rm_verify_noexec_rc" -ne 0 ] && printf '%s' "$rm_verify_noexec_out" | grep -q 'verify_rc=126' && ! printf '%s' "$rm_verify_noexec_out" | grep -q '\[SUCCESS\]'; then
+    pass "v-restic-manager --run-daily fails when v-verify-backups is not executable"
+else
+    fail "v-restic-manager --run-daily ignored non-executable v-verify-backups (rc=$rm_verify_noexec_rc): $rm_verify_noexec_out"
+fi
+
+rm -f "$RM_DIR/hestia/bin/v-verify-backups"
+rm_verify_missing_out=$(PATH="$RM_DIR/bin:$PATH" HESTIA="$RM_DIR/hestia" HESTIA_HOME_ROOT="$RM_DIR/home" RESTIC_MANAGER_ALLOW_NONROOT=1 RESTIC_MASTER_KEY_FILE="$RM_DIR/master.key" RESTIC_LOCK_FILE="$RM_DIR/restic.lock" RESTIC_VERIFY_STATUS_FILE="$RM_DIR/verify.status" bash "$REPO_ROOT/scripts/backup-core-patches/bin/v-restic-manager" --run-daily 2>&1)
+rm_verify_missing_rc=$?
+if [ "$rm_verify_missing_rc" -ne 0 ] && printf '%s' "$rm_verify_missing_out" | grep -q 'verify_rc=127' && ! printf '%s' "$rm_verify_missing_out" | grep -q '\[SUCCESS\]'; then
+    pass "v-restic-manager --run-daily fails when v-verify-backups is missing"
+else
+    fail "v-restic-manager --run-daily ignored missing v-verify-backups (rc=$rm_verify_missing_rc): $rm_verify_missing_out"
 fi
 
 # Test v-restic-manager --export-tar (reconstructs HestiaCP v-restore-user compatible .tar archive from Restic snapshot)
@@ -493,7 +531,7 @@ fi
 # 5. v-security-audit Accuracy (S15c .local filter & S38/S59 ACCOUNTS='0')
 # -----------------------------------------------------------------------------
 echo ""
-echo "[5/6] Testing v-security-audit S15c (.local filter) and S38/S59 (ACCOUNTS='0' skip)..."
+echo "[5/7] Testing v-security-audit S15c (.local filter) and S38/S59 (ACCOUNTS='0' skip)..."
 
 if grep -q "wordpress-xmlrpc.local" "$REPO_ROOT/scripts/security-audit/lib/system/firewall.sh"; then
     pass "S15c in firewall.sh checks wordpress-xmlrpc.local as well as wordpress-xmlrpc.conf"
@@ -556,16 +594,431 @@ else
 fi
 
 # -----------------------------------------------------------------------------
-# 6. Public Repo Privacy Check (RFC 5737 / RFC 1918 IPv4 allowlist)
+# 6. Installer Error Propagation, Cron Writes, and APT Hook Behavior
 # -----------------------------------------------------------------------------
 echo ""
-echo "[6/6] Running public repository privacy check..."
-leaked_ips=$(git -C "$REPO_ROOT" grep -Proh '\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b' -- ':!*.git*' 2>/dev/null | \
-    grep -vE '^(127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|169\.254\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|0\.0\.0\.0|255\.255\.255\.|1\.1\.1\.1|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.9|[0-9]\.[0-9]\.[0-9]\.[0-9]$)' || true)
-if [ -n "$leaked_ips" ]; then
+echo "[6/7] Testing install.sh error propagation, cron write checks, and APT hook preservation..."
+
+INST_DIR="$SAND_DIR/install_test"
+mkdir -p "$INST_DIR/hestia/bin" "$INST_DIR/hestia/conf" "$INST_DIR/modules/dummy-mod" \
+         "$INST_DIR/cron.d" "$INST_DIR/cron-is-a-dir" "$INST_DIR/legacy-cron" \
+         "$INST_DIR/log/sec" "$INST_DIR/log/rep" "$INST_DIR/backups" "$INST_DIR/run"
+printf "VERSION='1.10.10'\nBACKUP_SYSTEM='local'\n" > "$INST_DIR/hestia/conf/hestia.conf"
+cat > "$INST_DIR/modules/dummy-mod/install.sh" << 'EOF'
+#!/bin/bash
+[ -n "${MOCK_MOD_TRACE:-}" ] && printf 'ran:%s\n' "${MOCK_MOD_RC:-0}" >> "$MOCK_MOD_TRACE"
+exit "${MOCK_MOD_RC:-0}"
+EOF
+chmod +x "$INST_DIR/modules/dummy-mod/install.sh"
+
+run_sandbox_install() {
+    local mock_mod_rc="$1"
+    local cron_target="$2"
+    local extra_env="$3"
+    shift 3
+
+    [ "${EUID:-$(id -u)}" -ne 0 ] || return 1
+    rm -f "$INST_DIR/mod_trace.log"
+    local hestia_root="${SANDBOX_HESTIA:-$INST_DIR/hestia}"
+    local crontab_file="${SANDBOX_CRONTAB:-$INST_DIR/nonexistent.crontab}"
+    local cmd_args=(
+        "MOCK_MOD_RC=$mock_mod_rc"
+        "MOCK_MOD_TRACE=$INST_DIR/mod_trace.log"
+        "HESTIA=$hestia_root"
+        "HESTIA_INSTALL_ALLOW_NONROOT=1"
+        "HESTIA_TOOLS_CONF=$INST_DIR/nonexistent.conf"
+        "HESTIA_TOOLS_STATE_DIR=$INST_DIR/log"
+        "HESTIA_TOOLS_LOCK_DIR=$INST_DIR/run"
+        "HESTIA_TOOLS_MODULES_DIR=$INST_DIR/modules"
+        "HESTIA_TOOLS_CRON_FILE=$cron_target"
+        "HESTIA_TOOLS_LEGACY_CRON_DIR=$INST_DIR/legacy-cron"
+        "HESTIA_TOOLS_SECURITY_AUDIT_LOG_DIR=$INST_DIR/log/sec"
+        "HESTIA_TOOLS_SYSTEM_REPORT_LOG_DIR=$INST_DIR/log/rep"
+        "HESTIA_TOOLS_BACKUP_DIR=$INST_DIR/backups"
+        "HESTIA_CRONTAB_FILE=$crontab_file"
+    )
+    if [ -n "$extra_env" ]; then
+        cmd_args+=("$extra_env")
+    fi
+
+    if [ -n "${SANDBOX_STDIN:-}" ]; then
+        printf '%b' "$SANDBOX_STDIN" | env -u SSH_CONNECTION -u SUDO_USER -u HESTIA_APT_HOOK "${cmd_args[@]}" \
+            bash "$REPO_ROOT/install.sh" "$@" >/dev/null 2>&1
+    else
+        env -u SSH_CONNECTION -u SUDO_USER -u HESTIA_APT_HOOK "${cmd_args[@]}" \
+            bash "$REPO_ROOT/install.sh" "$@" </dev/null >/dev/null 2>&1
+    fi
+}
+
+# 6a. Normal non-TTY SSH install without flags + failing module -> module runs and install.sh exits non-zero
+inst_ssh_rc=0
+run_sandbox_install 1 "$INST_DIR/cron.d/hestiacp-custom" "SSH_CONNECTION=192.0.2.1 54321 192.0.2.10 22" || inst_ssh_rc=$?
+if [ "$inst_ssh_rc" -ne 0 ] && grep -qx 'ran:1' "$INST_DIR/mod_trace.log" 2>/dev/null; then
+    pass "install.sh reaches simulated module and exits non-zero on failure during non-TTY SSH install"
+else
+    fail "install.sh failed SSH non-TTY error propagation (rc=$inst_ssh_rc trace='$(tr '\n' ',' < "$INST_DIR/mod_trace.log" 2>/dev/null)')"
+fi
+
+# 6b. Cron write failure -> MUST exit non-zero AND leave legacy crons intact (not archived)
+rm -f "$INST_DIR/cron.d/hestiacp-custom"
+printf '# legacy mirror cron\n0 */12 * * * root /usr/local/hestia/bin/v-github-mirror\n' > "$INST_DIR/legacy-cron/hestia-github-mirror"
+inst_cron_fail_rc=0
+run_sandbox_install 0 "$INST_DIR/cron-is-a-dir" "" --setup-crons || inst_cron_fail_rc=$?
+if [ "$inst_cron_fail_rc" -ne 0 ] && \
+   grep -qx 'ran:0' "$INST_DIR/mod_trace.log" 2>/dev/null && \
+   [ -f "$INST_DIR/legacy-cron/hestia-github-mirror" ] && \
+   [ -z "$(ls -A "$INST_DIR/backups" 2>/dev/null)" ]; then
+    pass "install.sh --setup-crons exits non-zero on cron write failure and preserves legacy cron intact"
+else
+    fail "install.sh --setup-crons failed cron-failure preservation check (rc=$inst_cron_fail_rc)"
+fi
+
+# 6c. Marker-only cron file (commented out mirror jobs) -> legacy cron MUST NOT be archived
+cat > "$INST_DIR/cron.d/hestiacp-markers-only" << 'EOF'
+# hestiacp-custom:clean-garbage
+# hestiacp-custom:github-mirror-sync
+# 0 */12 * * * root /usr/local/hestia/bin/v-github-mirror >> /var/log/hestia/github-mirror.cron.log 2>&1
+# hestiacp-custom:github-mirror-weekly-report
+# 0 6 * * 0 root /usr/local/hestia/bin/v-github-mirror --force-notification >> /var/log/hestia/github-mirror.cron.log 2>&1
+# hestiacp-custom:system-report
+# hestiacp-custom:security-audit
+# hestiacp-custom:server-hardening-heal
+EOF
+inst_markers_rc=0
+run_sandbox_install 0 "$INST_DIR/cron.d/hestiacp-markers-only" "" --setup-crons || inst_markers_rc=$?
+if [ "$inst_markers_rc" -eq 0 ] && \
+   grep -qx 'ran:0' "$INST_DIR/mod_trace.log" 2>/dev/null && \
+   [ -f "$INST_DIR/legacy-cron/hestia-github-mirror" ] && \
+   [ -z "$(ls -A "$INST_DIR/backups" 2>/dev/null)" ]; then
+    pass "install.sh --setup-crons keeps legacy mirror cron when replacement file only has marker comments"
+else
+    fail "install.sh --setup-crons archived legacy mirror cron without active replacement commands (rc=$inst_markers_rc)"
+fi
+
+# 6d. Writable cron target -> exits 0, writes active mirror entries, and only then archives legacy cron
+inst_cron_ok_rc=0
+run_sandbox_install 0 "$INST_DIR/cron.d/hestiacp-custom" "" --setup-crons || inst_cron_ok_rc=$?
+archived_legacy="$(find "$INST_DIR/backups" -maxdepth 1 -name 'hestia-github-mirror.*' 2>/dev/null | head -n 1)"
+if [ "$inst_cron_ok_rc" -eq 0 ] && \
+   grep -qx 'ran:0' "$INST_DIR/mod_trace.log" 2>/dev/null && \
+   [ -f "$INST_DIR/cron.d/hestiacp-custom" ] && \
+   grep -q '# hestiacp-custom:github-mirror-sync' "$INST_DIR/cron.d/hestiacp-custom" && \
+   [ ! -e "$INST_DIR/legacy-cron/hestia-github-mirror" ] && \
+   [ -n "$archived_legacy" ] && [ -f "$archived_legacy" ]; then
+    pass "install.sh --setup-crons writes active mirror crons, archives legacy cron afterwards, and exits 0"
+else
+    fail "install.sh --setup-crons failed writable cron / legacy migration check (rc=$inst_cron_ok_rc)"
+fi
+
+# 6e. Hybrid .tar schedule guard (write failure, commented-only Restic cron, and active Restic success)
+mkdir -p "$INST_DIR/hestia_restic/bin" "$INST_DIR/hestia_restic/conf"
+printf "VERSION='1.10.10'\nBACKUP_SYSTEM='local'\nBACKUP_INCREMENTAL='yes'\n" > "$INST_DIR/hestia_restic/conf/hestia.conf"
+printf "REPO='local:fixture'\n" > "$INST_DIR/hestia_restic/conf/restic.conf"
+
+seed_hestiaweb_crontab() {
+    printf '10 05 * * * sudo /usr/local/hestia/bin/v-backup-users\n' > "$INST_DIR/crontab.hestiaweb"
+}
+
+seed_hestiaweb_crontab
+inst_restic_fail_rc=0
+SANDBOX_HESTIA="$INST_DIR/hestia_restic" SANDBOX_CRONTAB="$INST_DIR/crontab.hestiaweb" \
+    run_sandbox_install 0 "$INST_DIR/cron-is-a-dir" "" --setup-crons || inst_restic_fail_rc=$?
+if [ "$inst_restic_fail_rc" -ne 0 ] && \
+   grep -qx 'ran:0' "$INST_DIR/mod_trace.log" 2>/dev/null && \
+   grep -qE '^10 05 \* \* \*.*v-backup-users' "$INST_DIR/crontab.hestiaweb"; then
+    pass "install.sh keeps daily .tar schedule when Restic cron file write fails"
+else
+    fail "install.sh changed .tar schedule despite cron write failure (rc=$inst_restic_fail_rc crontab='$(cat "$INST_DIR/crontab.hestiaweb")')"
+fi
+
+seed_hestiaweb_crontab
+cat > "$INST_DIR/cron.d/hestiacp-restic-commented" << 'EOF'
+# hestiacp-custom:restic-daily
+# 30 2 * * * root /usr/local/hestia/bin/v-restic-manager --run-daily >> /var/log/hestia/restic-daily.log 2>&1
+EOF
+inst_restic_commented_rc=0
+SANDBOX_HESTIA="$INST_DIR/hestia_restic" SANDBOX_CRONTAB="$INST_DIR/crontab.hestiaweb" \
+    run_sandbox_install 0 "$INST_DIR/cron.d/hestiacp-restic-commented" "" --setup-crons || inst_restic_commented_rc=$?
+if [ "$inst_restic_commented_rc" -eq 0 ] && \
+   grep -qx 'ran:0' "$INST_DIR/mod_trace.log" 2>/dev/null && \
+   grep -qE '^10 05 \* \* \*.*v-backup-users' "$INST_DIR/crontab.hestiaweb"; then
+    pass "install.sh keeps daily .tar schedule when Restic daily cron is commented out"
+else
+    fail "install.sh switched .tar to monthly while Restic daily cron was commented out (rc=$inst_restic_commented_rc crontab='$(cat "$INST_DIR/crontab.hestiaweb")')"
+fi
+
+seed_hestiaweb_crontab
+cat > "$INST_DIR/cron.d/hestiacp-restic-weekly" << 'EOF'
+# hestiacp-custom:restic-daily
+30 2 * * 0 root /usr/local/hestia/bin/v-restic-manager --run-daily >> /var/log/hestia/restic-daily.log 2>&1
+EOF
+inst_restic_weekly_rc=0
+SANDBOX_HESTIA="$INST_DIR/hestia_restic" SANDBOX_CRONTAB="$INST_DIR/crontab.hestiaweb" \
+    run_sandbox_install 0 "$INST_DIR/cron.d/hestiacp-restic-weekly" "" --setup-crons || inst_restic_weekly_rc=$?
+if [ "$inst_restic_weekly_rc" -eq 0 ] && \
+   grep -qx 'ran:0' "$INST_DIR/mod_trace.log" 2>/dev/null && \
+   grep -qE '^30 2 \* \* 0 root /usr/local/hestia/bin/v-restic-manager --run-daily' "$INST_DIR/cron.d/hestiacp-restic-weekly" && \
+   grep -qE '^10 05 \* \* \*.*v-backup-users' "$INST_DIR/crontab.hestiaweb"; then
+    pass "install.sh keeps daily .tar schedule when Restic --run-daily cron is weekly instead of daily"
+else
+    fail "install.sh switched .tar to monthly despite weekly Restic cron (rc=$inst_restic_weekly_rc crontab='$(cat "$INST_DIR/crontab.hestiaweb")')"
+fi
+
+seed_hestiaweb_crontab
+cat > "$INST_DIR/cron.d/hestiacp-restic-invalid-hour" << 'EOF'
+# hestiacp-custom:restic-daily
+30 25 * * * root /usr/local/hestia/bin/v-restic-manager --run-daily >> /var/log/hestia/restic-daily.log 2>&1
+EOF
+inst_restic_invhour_rc=0
+SANDBOX_HESTIA="$INST_DIR/hestia_restic" SANDBOX_CRONTAB="$INST_DIR/crontab.hestiaweb" \
+    run_sandbox_install 0 "$INST_DIR/cron.d/hestiacp-restic-invalid-hour" "" --setup-crons || inst_restic_invhour_rc=$?
+if [ "$inst_restic_invhour_rc" -eq 0 ] && \
+   grep -qx 'ran:0' "$INST_DIR/mod_trace.log" 2>/dev/null && \
+   grep -qE '^10 05 \* \* \*.*v-backup-users' "$INST_DIR/crontab.hestiaweb"; then
+    pass "install.sh keeps daily .tar schedule when Restic --run-daily cron has invalid hour (25)"
+else
+    fail "install.sh switched .tar to monthly despite invalid cron hour (rc=$inst_restic_invhour_rc crontab='$(cat "$INST_DIR/crontab.hestiaweb")')"
+fi
+
+seed_hestiaweb_crontab
+cat > "$INST_DIR/cron.d/hestiacp-restic-echo" << 'EOF'
+# hestiacp-custom:restic-daily
+30 2 * * * root echo v-restic-manager --run-daily
+EOF
+inst_restic_echo_rc=0
+SANDBOX_HESTIA="$INST_DIR/hestia_restic" SANDBOX_CRONTAB="$INST_DIR/crontab.hestiaweb" \
+    run_sandbox_install 0 "$INST_DIR/cron.d/hestiacp-restic-echo" "" --setup-crons || inst_restic_echo_rc=$?
+if [ "$inst_restic_echo_rc" -eq 0 ] && \
+   grep -qx 'ran:0' "$INST_DIR/mod_trace.log" 2>/dev/null && \
+   grep -qE '^10 05 \* \* \*.*v-backup-users' "$INST_DIR/crontab.hestiaweb"; then
+    pass "install.sh keeps daily .tar schedule when Restic command is only echoed instead of executed"
+else
+    fail "install.sh switched .tar to monthly despite non-executing echo command (rc=$inst_restic_echo_rc crontab='$(cat "$INST_DIR/crontab.hestiaweb")')"
+fi
+
+seed_hestiaweb_crontab
+cat > "$INST_DIR/cron.d/hestiacp-restic-nonroot" << 'EOF'
+# hestiacp-custom:restic-daily
+30 2 * * * nobody /usr/local/hestia/bin/v-restic-manager --run-daily >> /var/log/hestia/restic-daily.log 2>&1
+EOF
+inst_restic_nonroot_rc=0
+SANDBOX_HESTIA="$INST_DIR/hestia_restic" SANDBOX_CRONTAB="$INST_DIR/crontab.hestiaweb" \
+    run_sandbox_install 0 "$INST_DIR/cron.d/hestiacp-restic-nonroot" "" --setup-crons || inst_restic_nonroot_rc=$?
+if [ "$inst_restic_nonroot_rc" -eq 0 ] && \
+   grep -qx 'ran:0' "$INST_DIR/mod_trace.log" 2>/dev/null && \
+   grep -qE '^10 05 \* \* \*.*v-backup-users' "$INST_DIR/crontab.hestiaweb"; then
+    pass "install.sh keeps daily .tar schedule when Restic cron runs as unprivileged user (nobody)"
+else
+    fail "install.sh switched .tar to monthly despite unprivileged cron user (rc=$inst_restic_nonroot_rc crontab='$(cat "$INST_DIR/crontab.hestiaweb")')"
+fi
+
+seed_hestiaweb_crontab
+cat > "$INST_DIR/cron.d/hestiacp-restic-help" << 'EOF'
+# hestiacp-custom:restic-daily
+30 2 * * * root /usr/local/hestia/bin/v-restic-manager --run-daily --help >> /var/log/hestia/restic-daily.log 2>&1
+EOF
+inst_restic_help_rc=0
+SANDBOX_HESTIA="$INST_DIR/hestia_restic" SANDBOX_CRONTAB="$INST_DIR/crontab.hestiaweb" \
+    run_sandbox_install 0 "$INST_DIR/cron.d/hestiacp-restic-help" "" --setup-crons || inst_restic_help_rc=$?
+if [ "$inst_restic_help_rc" -eq 0 ] && \
+   grep -qx 'ran:0' "$INST_DIR/mod_trace.log" 2>/dev/null && \
+   grep -qE '^10 05 \* \* \*.*v-backup-users' "$INST_DIR/crontab.hestiaweb"; then
+    pass "install.sh keeps daily .tar schedule when Restic cron passes --run-daily --help"
+else
+    fail "install.sh switched .tar to monthly despite --run-daily --help (rc=$inst_restic_help_rc crontab='$(cat "$INST_DIR/crontab.hestiaweb")')"
+fi
+
+seed_hestiaweb_crontab
+rm -f "$INST_DIR/cron.d/hestiacp-restic-ok"
+inst_restic_ok_rc=0
+SANDBOX_HESTIA="$INST_DIR/hestia_restic" SANDBOX_CRONTAB="$INST_DIR/crontab.hestiaweb" \
+    run_sandbox_install 0 "$INST_DIR/cron.d/hestiacp-restic-ok" "" --setup-crons || inst_restic_ok_rc=$?
+if [ "$inst_restic_ok_rc" -eq 0 ] && \
+   grep -qx 'ran:0' "$INST_DIR/mod_trace.log" 2>/dev/null && \
+   grep -qE '^30 2 \* \* \* root /usr/local/hestia/bin/v-restic-manager --run-daily' "$INST_DIR/cron.d/hestiacp-restic-ok" && \
+   grep -qE '^30 03 1 \* \*.*v-backup-users' "$INST_DIR/crontab.hestiaweb"; then
+    pass "install.sh switches daily .tar schedule to monthly only after active Restic daily cron is written"
+else
+    fail "install.sh did not switch .tar to monthly on active Restic cron success (rc=$inst_restic_ok_rc crontab='$(cat "$INST_DIR/crontab.hestiaweb")')"
+fi
+
+# 6f. Interactive wizard .tar selection (absent Restic, failed cron write, explicit Keep=2, and active Restic)
+seed_hestiaweb_crontab
+inst_wiz_nocron_rc=0
+SANDBOX_HESTIA="$INST_DIR/hestia" SANDBOX_CRONTAB="$INST_DIR/crontab.hestiaweb" SANDBOX_STDIN='1\nn\n\nN\n' \
+    run_sandbox_install 0 "$INST_DIR/cron.d/hestiacp-wiz-nocron" "HESTIA_INSTALL_FORCE_WIZARD=1" || inst_wiz_nocron_rc=$?
+if [ "$inst_wiz_nocron_rc" -eq 0 ] && \
+   grep -qx 'ran:0' "$INST_DIR/mod_trace.log" 2>/dev/null && \
+   [ ! -e "$INST_DIR/cron.d/hestiacp-wiz-nocron" ] && \
+   grep -qE '^10 05 \* \* \*.*v-backup-users' "$INST_DIR/crontab.hestiaweb"; then
+    pass "install.sh interactive wizard keeps daily .tar when Restic is absent and crons are declined (default Enter)"
+else
+    fail "install.sh interactive wizard mutated .tar without active Restic/crons (rc=$inst_wiz_nocron_rc crontab='$(cat "$INST_DIR/crontab.hestiaweb")')"
+fi
+
+seed_hestiaweb_crontab
+inst_wiz_fail_rc=0
+SANDBOX_HESTIA="$INST_DIR/hestia_restic" SANDBOX_CRONTAB="$INST_DIR/crontab.hestiaweb" SANDBOX_STDIN='1\nY\n\nN\n' \
+    run_sandbox_install 0 "$INST_DIR/cron-is-a-dir" "HESTIA_INSTALL_FORCE_WIZARD=1" || inst_wiz_fail_rc=$?
+if [ "$inst_wiz_fail_rc" -ne 0 ] && \
+   grep -qx 'ran:0' "$INST_DIR/mod_trace.log" 2>/dev/null && \
+   grep -qE '^10 05 \* \* \*.*v-backup-users' "$INST_DIR/crontab.hestiaweb"; then
+    pass "install.sh interactive wizard keeps daily .tar when cron write fails (default Enter)"
+else
+    fail "install.sh interactive wizard mutated .tar despite cron write failure (rc=$inst_wiz_fail_rc crontab='$(cat "$INST_DIR/crontab.hestiaweb")')"
+fi
+
+seed_hestiaweb_crontab
+rm -f "$INST_DIR/cron.d/hestiacp-wiz-keep"
+inst_wiz_keep_rc=0
+SANDBOX_HESTIA="$INST_DIR/hestia_restic" SANDBOX_CRONTAB="$INST_DIR/crontab.hestiaweb" SANDBOX_STDIN='1\nY\n2\nN\n' \
+    run_sandbox_install 0 "$INST_DIR/cron.d/hestiacp-wiz-keep" "HESTIA_INSTALL_FORCE_WIZARD=1" || inst_wiz_keep_rc=$?
+if [ "$inst_wiz_keep_rc" -eq 0 ] && \
+   grep -qx 'ran:0' "$INST_DIR/mod_trace.log" 2>/dev/null && \
+   grep -qE '^30 2 \* \* \* root /usr/local/hestia/bin/v-restic-manager --run-daily' "$INST_DIR/cron.d/hestiacp-wiz-keep" && \
+   grep -qE '^10 05 \* \* \*.*v-backup-users' "$INST_DIR/crontab.hestiaweb"; then
+    pass "install.sh interactive wizard respects choice 2 (keep daily .tar) even when daily Restic is active"
+else
+    fail "install.sh interactive wizard ignored keep choice 2 (rc=$inst_wiz_keep_rc crontab='$(cat "$INST_DIR/crontab.hestiaweb")')"
+fi
+
+seed_hestiaweb_crontab
+rm -f "$INST_DIR/cron.d/hestiacp-wiz-ok"
+inst_wiz_ok_rc=0
+SANDBOX_HESTIA="$INST_DIR/hestia_restic" SANDBOX_CRONTAB="$INST_DIR/crontab.hestiaweb" SANDBOX_STDIN='1\nY\n\nN\n' \
+    run_sandbox_install 0 "$INST_DIR/cron.d/hestiacp-wiz-ok" "HESTIA_INSTALL_FORCE_WIZARD=1" || inst_wiz_ok_rc=$?
+if [ "$inst_wiz_ok_rc" -eq 0 ] && \
+   grep -qx 'ran:0' "$INST_DIR/mod_trace.log" 2>/dev/null && \
+   grep -qE '^30 2 \* \* \* root /usr/local/hestia/bin/v-restic-manager --run-daily' "$INST_DIR/cron.d/hestiacp-wiz-ok" && \
+   grep -qE '^30 03 1 \* \*.*v-backup-users' "$INST_DIR/crontab.hestiaweb"; then
+    pass "install.sh interactive wizard applies monthly .tar (default Enter) once daily Restic cron is active"
+else
+    fail "install.sh interactive wizard failed to apply monthly .tar with active Restic (rc=$inst_wiz_ok_rc crontab='$(cat "$INST_DIR/crontab.hestiaweb")')"
+fi
+
+# 6g. Documented APT hook preservation (--apt-hook and legacy 0-arg non-TTY without SSH/SUDO_USER)
+inst_apt_flag_rc=0
+run_sandbox_install 1 "$INST_DIR/cron.d/hestiacp-custom" "" --apt-hook || inst_apt_flag_rc=$?
+apt_flag_trace="$(tr '\n' ',' < "$INST_DIR/mod_trace.log" 2>/dev/null)"
+
+inst_apt_legacy_rc=0
+run_sandbox_install 1 "$INST_DIR/cron.d/hestiacp-custom" "" || inst_apt_legacy_rc=$?
+apt_legacy_trace="$(tr '\n' ',' < "$INST_DIR/mod_trace.log" 2>/dev/null)"
+
+if [ "$inst_apt_flag_rc" -eq 0 ] && [ "$inst_apt_legacy_rc" -eq 0 ] && \
+   [ "$apt_flag_trace" = "ran:1," ] && [ "$apt_legacy_trace" = "ran:1," ]; then
+    pass "install.sh reaches module and preserves documented exit 0 in --apt-hook and legacy non-SSH DPkg::Post-Invoke modes"
+else
+    fail "install.sh APT hook behavior regressed (flag_rc=$inst_apt_flag_rc trace='$apt_flag_trace', legacy_rc=$inst_apt_legacy_rc trace='$apt_legacy_trace')"
+fi
+
+# 6h. Unprivileged isolation: non-root run without HESTIA_INSTALL_ALLOW_NONROOT refuses and skips modules
+rm -f "$INST_DIR/mod_trace.log"
+inst_nonroot_refused_rc=0
+HESTIA="$INST_DIR/hestia" \
+HESTIA_TOOLS_MODULES_DIR="$INST_DIR/modules" \
+MOCK_MOD_TRACE="$INST_DIR/mod_trace.log" \
+    bash "$REPO_ROOT/install.sh" --setup-crons </dev/null >/dev/null 2>&1 || inst_nonroot_refused_rc=$?
+if [ "$inst_nonroot_refused_rc" -ne 0 ] && [ ! -e "$INST_DIR/mod_trace.log" ]; then
+    pass "install.sh refuses non-root execution without test opt-in and never executes override modules"
+else
+    fail "install.sh did not block unprivileged run without opt-in (rc=$inst_nonroot_refused_rc)"
+fi
+
+# -----------------------------------------------------------------------------
+# 7. Public Repo Privacy Check (RFC 5737 / RFC 1918 IPv4 allowlist + error safety)
+# -----------------------------------------------------------------------------
+echo ""
+echo "[7/7] Running public repository privacy check..."
+
+PRIVACY_ALLOWLIST_ERE='^(127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|169\.254\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|0\.0\.0\.0|255\.255\.255\.|1\.1\.1\.1|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.9|[0-9]\.[0-9]\.[0-9]\.[0-9]$)'
+
+# Returns:
+#   0 = scan clean (zero leaked non-placeholder IPs)
+#   1 = leaked non-placeholder public IPv4 address(es) printed to stdout
+#   2 = scanner or filter failed (distinct from "no matches")
+run_privacy_scan() {
+    local scan_repo="$1"
+    local allow_re="${2:-$PRIVACY_ALLOWLIST_ERE}"
+    local err_file matches leaked git_rc=0 filter_rc=0
+
+    err_file=$(mktemp "${SAND_DIR}/privacy-err.XXXXXX")
+    matches=$(git -C "$scan_repo" grep -Eroh '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' -- ':!*.git*' 2>"$err_file") || git_rc=$?
+    if [ "$git_rc" -gt 1 ]; then
+        printf 'git grep failed (rc=%d): %s\n' "$git_rc" "$(tr '\n' ' ' < "$err_file")" >&2
+        rm -f -- "$err_file"
+        return 2
+    fi
+
+    if [ "$git_rc" -eq 0 ] && [ -n "$matches" ]; then
+        leaked=$(printf '%s\n' "$matches" | grep -vE "$allow_re" 2>"$err_file") || filter_rc=$?
+        if [ "$filter_rc" -gt 1 ]; then
+            printf 'privacy allowlist filter failed (rc=%d): %s\n' "$filter_rc" "$(tr '\n' ' ' < "$err_file")" >&2
+            rm -f -- "$err_file"
+            return 2
+        fi
+        if [ "$filter_rc" -eq 0 ] && [ -n "$leaked" ]; then
+            printf '%s\n' "$leaked"
+            rm -f -- "$err_file"
+            return 1
+        fi
+    fi
+
+    rm -f -- "$err_file"
+    return 0
+}
+
+# Self-test the privacy scanner against failure, leak, placeholder-only, and zero-match cases
+PRIV_TEST_DIR="$SAND_DIR/privacy_test"
+mkdir -p "$PRIV_TEST_DIR/fakebin" "$PRIV_TEST_DIR/repo_leak" "$PRIV_TEST_DIR/repo_ok" "$PRIV_TEST_DIR/repo_empty"
+printf '#!/bin/sh\necho "fatal: mock grep failure" >&2\nexit 128\n' > "$PRIV_TEST_DIR/fakebin/git"
+chmod +x "$PRIV_TEST_DIR/fakebin/git"
+
+priv_git_err_rc=0
+PATH="$PRIV_TEST_DIR/fakebin:$PATH" run_privacy_scan "$PRIV_TEST_DIR/repo_empty" >/dev/null 2>&1 || priv_git_err_rc=$?
+
+git -C "$PRIV_TEST_DIR/repo_ok" init -q
+printf 'server=192.0.2.10\n' > "$PRIV_TEST_DIR/repo_ok/sample.conf"
+git -C "$PRIV_TEST_DIR/repo_ok" add sample.conf
+
+priv_filter_err_rc=0
+run_privacy_scan "$PRIV_TEST_DIR/repo_ok" '(' >/dev/null 2>&1 || priv_filter_err_rc=$?
+
+priv_ok_rc=0
+run_privacy_scan "$PRIV_TEST_DIR/repo_ok" >/dev/null 2>&1 || priv_ok_rc=$?
+
+git -C "$PRIV_TEST_DIR/repo_leak" init -q
+printf 'server=%s.%s.%s.%s\n' 198 18 0 1 > "$PRIV_TEST_DIR/repo_leak/sample.conf"
+git -C "$PRIV_TEST_DIR/repo_leak" add sample.conf
+priv_leak_rc=0
+priv_leak_out=$(run_privacy_scan "$PRIV_TEST_DIR/repo_leak" 2>/dev/null) || priv_leak_rc=$?
+
+git -C "$PRIV_TEST_DIR/repo_empty" init -q
+printf 'no ips here\n' > "$PRIV_TEST_DIR/repo_empty/sample.conf"
+git -C "$PRIV_TEST_DIR/repo_empty" add sample.conf
+priv_empty_rc=0
+run_privacy_scan "$PRIV_TEST_DIR/repo_empty" >/dev/null 2>&1 || priv_empty_rc=$?
+
+if [ "$priv_git_err_rc" -eq 2 ] && \
+   [ "$priv_filter_err_rc" -eq 2 ] && \
+   [ "$priv_leak_rc" -eq 1 ] && [ -n "$priv_leak_out" ] && \
+   [ "$priv_ok_rc" -eq 0 ] && \
+   [ "$priv_empty_rc" -eq 0 ]; then
+    pass "Privacy scanner distinguishes scanner/filter errors (rc=2) and leaks (rc=1) from clean/empty scans (rc=0)"
+else
+    fail "Privacy scanner self-test failed (git_err=$priv_git_err_rc filter_err=$priv_filter_err_rc leak=$priv_leak_rc ok=$priv_ok_rc empty=$priv_empty_rc)"
+fi
+
+privacy_err=""
+privacy_rc=0
+leaked_ips=$(run_privacy_scan "$REPO_ROOT" 2>"$SAND_DIR/repo_privacy.err") || privacy_rc=$?
+if [ "$privacy_rc" -eq 0 ]; then
+    pass "Zero non-placeholder public IPv4 addresses found in repository"
+elif [ "$privacy_rc" -eq 1 ]; then
     fail "Non-placeholder public IPv4 address(es) found in repository: $(echo "$leaked_ips" | tr '\n' ' ')"
 else
-    pass "Zero non-placeholder public IPv4 addresses found in repository"
+    privacy_err="$(cat "$SAND_DIR/repo_privacy.err" 2>/dev/null || true)"
+    fail "Public repository privacy check failed (rc=$privacy_rc): $privacy_err"
 fi
 
 echo ""

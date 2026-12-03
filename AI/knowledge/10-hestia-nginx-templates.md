@@ -1,3 +1,4 @@
+<!-- hestiacp-knowledge: scope=core verified_hestia=1.10.10 -->
 # HestiaCP Web Templates Guide (Nginx & Apache)
 
 ## 1. Verified System Paths (Consult `01-hestia-system-paths.md`)
@@ -49,4 +50,9 @@
   ```bash
   sudo -n nginx -t
   ```
+
+## 6. `.txt` Static Caching (`robots.txt` / `llms.txt`)
+Default HestiaCP Nginx/PHP-FPM templates and reverse-proxy `PROXY_EXT` lists include `txt` in the static `expires max` location regex (`location ~* ^.+\.(...)$`). This causes browsers and CDNs to cache `robots.txt`, `llms.txt`, `ads.txt`, and `security.txt` aggressively and prevents dynamic CMS routes from serving generated `.txt` endpoints.
+
+Use `/usr/local/hestia/bin/v-patch-nginx-txt-nocache` to strip `|txt|` from Nginx templates, active `/home/*/conf/web/*/nginx*.conf` configs (reloading Nginx only after `nginx -t`), and `PROXY_EXT` definitions in `data/users/*/web.conf` and Hestia web scripts so domain rebuilds (`v-rebuild-web-domain`) do not re-inject `txt`.
 
